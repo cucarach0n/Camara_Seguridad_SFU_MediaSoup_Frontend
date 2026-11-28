@@ -14,11 +14,11 @@
           class="bg-zinc-950/50 border border-white/5 p-4 rounded-2xl flex flex-col gap-3 transition-all duration-300 hover:border-teal-500/30 hover:bg-zinc-900/60 group"
         >
           <div class="flex items-start justify-between gap-2">
-            <div>
-              <p class="text-sm font-bold text-zinc-200 group-hover:text-white transition-colors">{{ cam.name }}</p>
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-bold text-zinc-200 group-hover:text-white transition-colors truncate">{{ cam.name }}</p>
               <p class="text-[10px] text-zinc-500 font-mono mt-0.5">{{ cam.id }}</p>
             </div>
-            <div class="flex flex-col items-end gap-1.5">
+            <div class="flex flex-col items-end gap-1.5 shrink-0">
               <span 
                 class="px-2.5 py-1 text-[9px] font-black rounded-lg tracking-widest flex items-center gap-1.5 shadow-sm"
                 :class="cam.isLive ? 'bg-teal-500/20 text-teal-400 border border-teal-500/30 shadow-teal-500/10' : (cam.isOnline ? 'bg-blue-500/20 text-blue-400 border border-blue-500/30 shadow-blue-500/10' : 'bg-zinc-800 text-zinc-500 border border-zinc-700')"
@@ -28,13 +28,39 @@
                 {{ cam.isLive ? 'EN VIVO' : (cam.isOnline ? 'ONLINE' : 'OFFLINE') }}
               </span>
               <button 
-                @click="deleteRtspCamera(cam.id)" 
-                class="w-6 h-6 flex items-center justify-center bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white rounded transition-colors border border-red-500/20" 
+                @click="promptDeleteCamera(cam)" 
+                class="w-6 h-6 flex items-center justify-center bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white rounded transition-colors border border-red-500/20 cursor-pointer" 
                 title="Eliminar Cámara RTSP"
               >
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
               </button>
             </div>
+          </div>
+
+          <!-- URL RTSP con botón de ojo para mostrar/ocultar -->
+          <div v-if="cam.rtspUrl" class="flex items-center justify-between gap-2 bg-zinc-900/70 border border-white/5 rounded-xl px-2.5 py-1.5">
+            <span
+              class="text-[11px] font-mono text-zinc-400 min-w-0 flex-1"
+              :class="visibleRtspUrls[cam.id] ? 'break-all select-all text-teal-300' : 'truncate'"
+            >
+              {{ visibleRtspUrls[cam.id] ? cam.rtspUrl : maskRtspUrl(cam.rtspUrl) }}
+            </span>
+            <button
+              type="button"
+              @click="toggleRtspVisibility(cam.id)"
+              class="p-1 rounded-lg text-zinc-400 hover:text-teal-400 hover:bg-white/5 transition-colors shrink-0 cursor-pointer"
+              :title="visibleRtspUrls[cam.id] ? 'Ocultar URL RTSP' : 'Ver URL RTSP completa'"
+            >
+              <!-- Ojo abierto (cuando está oculta) -->
+              <svg v-if="!visibleRtspUrls[cam.id]" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+              </svg>
+              <!-- Ojo tachado (cuando está visible) -->
+              <svg v-else class="w-4 h-4 text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"></path>
+              </svg>
+            </button>
           </div>
 
           <div class="flex gap-2 mt-1">
@@ -140,6 +166,60 @@
         </div>
       </div>
     </div>
+
+    <!-- Modal de confirmación para eliminar cámara RTSP -->
+    <Teleport to="body">
+      <div
+        v-if="cameraToDelete"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-[fade-in_0.2s_ease-out]"
+        @click.self="cancelDeleteCamera"
+      >
+        <div class="bg-zinc-900 border border-white/10 rounded-2xl p-6 max-w-md w-full shadow-2xl">
+          <div class="flex items-start gap-4">
+            <div class="w-11 h-11 rounded-xl bg-red-500/10 border border-red-500/20 flex items-center justify-center text-red-400 shrink-0">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+              </svg>
+            </div>
+            <div class="flex-1 min-w-0">
+              <h3 class="text-lg font-bold text-white">Eliminar Cámara RTSP</h3>
+              <p class="text-sm text-zinc-400 mt-1.5 leading-relaxed">
+                ¿Estás seguro de que deseas eliminar permanentemente la cámara
+                <span class="text-white font-semibold">"{{ cameraToDelete.name }}"</span>?
+                Esta acción no se puede deshacer.
+              </p>
+            </div>
+          </div>
+
+          <div v-if="deleteCameraError" class="mt-4 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-xs text-red-400 font-medium">
+            {{ deleteCameraError }}
+          </div>
+
+          <div class="flex justify-end gap-3 mt-6">
+            <button
+              type="button"
+              @click="cancelDeleteCamera"
+              :disabled="isDeletingCamera"
+              class="px-4 py-2 rounded-xl text-sm font-semibold bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-white/5 transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              @click="confirmDeleteCamera"
+              :disabled="isDeletingCamera"
+              class="px-4 py-2 rounded-xl text-sm font-bold bg-red-600 hover:bg-red-500 text-white shadow-lg shadow-red-600/20 transition-colors flex items-center gap-2 disabled:opacity-50 cursor-pointer"
+            >
+              <svg v-if="isDeletingCamera" class="animate-spin w-4 h-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+              </svg>
+              {{ isDeletingCamera ? 'Eliminando...' : 'Sí, eliminar' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -153,6 +233,20 @@ import { http } from '../api/http'
 const cameras = ref([])
 const rtspCameras = ref([])
 const videoZoom = ref({}) // track zoom state per camera
+const visibleRtspUrls = ref({})
+
+function toggleRtspVisibility(camId) {
+  visibleRtspUrls.value[camId] = !visibleRtspUrls.value[camId]
+}
+
+function maskRtspUrl(url) {
+  if (!url) return ''
+  const match = url.match(/^(rtsp:\/\/)(?:[^@]+@)?([^/?#]+)(.*)$/i)
+  if (match) {
+    return `${match[1]}${match[2]}/••••••`
+  }
+  return url.slice(0, 14) + '••••••'
+}
 
 function toggleZoom(camId) {
   videoZoom.value[camId] = !videoZoom.value[camId]
@@ -450,16 +544,37 @@ function toggleFullscreen(elementId) {
   }
 }
 
-async function deleteRtspCamera(id) {
-  if (!confirm('¿Estás seguro de que deseas eliminar permanentemente este Nodo RTSP?')) return
-  
+const cameraToDelete = ref(null)
+const isDeletingCamera = ref(false)
+const deleteCameraError = ref('')
+
+function promptDeleteCamera(cam) {
+  cameraToDelete.value = cam
+  deleteCameraError.value = ''
+}
+
+function cancelDeleteCamera() {
+  if (isDeletingCamera.value) return
+  cameraToDelete.value = null
+  deleteCameraError.value = ''
+}
+
+async function confirmDeleteCamera() {
+  if (!cameraToDelete.value || isDeletingCamera.value) return
+  const id = cameraToDelete.value.id
+  isDeletingCamera.value = true
+  deleteCameraError.value = ''
+
   try {
     await http.delete(`/transmisiones/${id}`)
     rtspCameras.value = rtspCameras.value.filter(c => c.id !== id)
     console.log(`Cámara ${id} eliminada exitosamente.`)
+    cameraToDelete.value = null
   } catch (err) {
     console.error('Error eliminando cámara RTSP:', err)
-    alert(err.response?.data?.message || 'Error al eliminar la cámara')
+    deleteCameraError.value = err.response?.data?.message || 'Error al eliminar la cámara'
+  } finally {
+    isDeletingCamera.value = false
   }
 }
 </script>

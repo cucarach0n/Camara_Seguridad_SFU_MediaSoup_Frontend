@@ -29,28 +29,114 @@
     <!-- Interfaz Principal DVR Multipista -->
     <div v-else class="flex-1 flex flex-col lg:flex-row gap-6 min-h-0">
       
-      <!-- Panel Izquierdo: Selección de Fecha -->
-      <div class="lg:w-64 flex flex-col gap-4 shrink-0 h-full">
+      <!-- Panel Izquierdo: Almanaque Mensual -->
+      <div class="lg:w-80 flex flex-col gap-4 shrink-0 lg:h-full">
         <div class="bg-zinc-900/40 backdrop-blur-xl border border-white/5 rounded-3xl p-5 flex flex-col h-full shadow-2xl overflow-hidden">
-          <h3 class="text-white font-bold mb-4 flex items-center gap-2">
-            <svg class="w-4 h-4 text-teal-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-            Días con Actividad
-          </h3>
-          
-          <div class="flex-1 overflow-y-auto custom-scrollbar pr-2 space-y-2">
-            <button 
-              v-for="(cams, dateStr) in groupedRecordings" 
-              :key="dateStr"
-              @click="selectDate(dateStr)"
-              class="w-full text-left px-4 py-3 rounded-xl transition-all duration-300 border flex flex-col"
-              :class="selectedDate === dateStr ? 'bg-teal-500/10 border-teal-500/30 text-teal-400' : 'bg-zinc-950/50 border-white/5 text-zinc-300 hover:bg-zinc-800/80'"
+          <!-- Título y acceso rápido -->
+          <div class="flex items-center justify-between mb-4 shrink-0">
+            <h3 class="text-white font-bold flex items-center gap-2">
+              <svg class="w-4 h-4 text-teal-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+              Calendario DVR
+            </h3>
+            <button
+              v-if="latestDate"
+              @click="goToLatestDate"
+              class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-zinc-800/80 hover:bg-teal-500/20 text-zinc-300 hover:text-teal-300 border border-white/5 hover:border-teal-500/30 transition-colors cursor-pointer"
+              title="Ir al día más reciente con grabaciones"
             >
-              <span class="font-bold">{{ formatDate(dateStr) }}</span>
-              <span class="text-[10px] uppercase font-bold tracking-wider opacity-70 mt-1 flex items-center gap-1">
-                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
-                {{ Object.keys(cams).length }} Fuentes
-              </span>
+              Más reciente
             </button>
+          </div>
+
+          <!-- Navegación de Mes -->
+          <div class="flex items-center justify-between bg-zinc-950/60 border border-white/5 rounded-xl px-2 py-1.5 mb-3 shrink-0">
+            <button
+              @click="prevMonth"
+              class="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/80 transition-colors cursor-pointer"
+              title="Mes anterior"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+            </button>
+            <div class="text-center">
+              <span class="text-sm font-bold text-white capitalize block leading-tight">{{ currentMonthLabel }}</span>
+              <span class="text-[10px] text-zinc-500 font-medium">
+                {{ monthActiveDaysCount }} {{ monthActiveDaysCount === 1 ? 'día con actividad' : 'días con actividad' }}
+              </span>
+            </div>
+            <button
+              @click="nextMonth"
+              class="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/80 transition-colors cursor-pointer"
+              title="Mes siguiente"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+            </button>
+          </div>
+
+          <!-- Cabecera de Días de la Semana -->
+          <div class="grid grid-cols-7 gap-1 mb-1.5 shrink-0">
+            <div
+              v-for="dayName in weekDays"
+              :key="dayName"
+              class="text-center text-[10px] font-bold uppercase tracking-wider text-zinc-500 py-1"
+            >
+              {{ dayName }}
+            </div>
+          </div>
+
+          <!-- Grilla del Mes -->
+          <div class="grid grid-cols-7 gap-1.5 shrink-0">
+            <div v-for="n in leadingEmptyDays" :key="'empty-' + n" class="aspect-square"></div>
+
+            <button
+              v-for="day in calendarDays"
+              :key="day.dateStr"
+              type="button"
+              :disabled="!day.hasRecordings"
+              @click="day.hasRecordings && selectDate(day.dateStr)"
+              class="aspect-square rounded-xl flex flex-col items-center justify-center relative transition-all duration-200 border text-xs"
+              :class="[
+                selectedDate === day.dateStr
+                  ? 'bg-teal-500/20 border-teal-500 text-teal-300 font-bold shadow-[0_0_12px_rgba(20,184,166,0.3)] cursor-pointer'
+                  : day.hasRecordings
+                    ? 'bg-zinc-950/60 border-white/10 text-zinc-200 hover:bg-zinc-800/90 hover:border-white/20 font-semibold cursor-pointer'
+                    : 'bg-transparent border-transparent text-zinc-600/60 cursor-default',
+                day.isToday && selectedDate !== day.dateStr ? 'ring-1 ring-white/20' : ''
+              ]"
+              :title="day.hasRecordings ? `${formatDate(day.dateStr)}: ${day.sourcesCount} fuente(s), ${day.clipsCount} fragmento(s)` : formatDate(day.dateStr)"
+            >
+              <span>{{ day.dayNumber }}</span>
+              <span
+                v-if="day.hasRecordings"
+                class="w-1.5 h-1.5 rounded-full mt-0.5"
+                :class="selectedDate === day.dateStr ? 'bg-teal-400' : 'bg-rose-500'"
+              ></span>
+            </button>
+          </div>
+
+          <!-- Resumen del Día Seleccionado -->
+          <div v-if="selectedDate && selectedDaySummary" class="mt-4 pt-4 border-t border-white/5 flex-1 min-h-0 flex flex-col overflow-hidden">
+            <div class="flex items-center justify-between mb-2 shrink-0">
+              <span class="text-xs font-bold text-zinc-300">{{ formatDate(selectedDate) }}</span>
+              <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-teal-500/10 text-teal-400 border border-teal-500/20">
+                {{ selectedDaySummary.totalClips }} {{ selectedDaySummary.totalClips === 1 ? 'clip' : 'clips' }}
+              </span>
+            </div>
+
+            <div class="flex-1 overflow-y-auto custom-scrollbar pr-1 space-y-1.5">
+              <button
+                v-for="src in selectedDaySummary.sources"
+                :key="src.name"
+                type="button"
+                @click="currentRecording = src.firstClip"
+                class="w-full text-left px-3 py-2 rounded-xl border transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                :class="currentRecording?.transmision?.nombre === src.name || (!currentRecording?.transmision?.nombre && src.name === 'Transmisión Web' && currentRecording)
+                  ? 'bg-zinc-800/80 border-white/15 text-white'
+                  : 'bg-zinc-950/40 border-white/5 text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'"
+              >
+                <span class="text-xs font-medium truncate">{{ src.name }}</span>
+                <span class="text-[10px] font-mono text-zinc-500 shrink-0">{{ src.count }}</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -208,7 +294,7 @@
 </style>
 
 <script setup>
-import { ref, onMounted, watch, nextTick } from 'vue'
+import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { http } from '../api/http'
 import { useAuthStore } from '../stores/auth.store'
 
@@ -223,6 +309,97 @@ const currentRecording = ref(null)
 const videoPlayer = ref(null)
 const zoomLevel = ref(1)
 const timelineContainer = ref(null)
+
+// Estado del almanaque mensual
+const now = new Date()
+const calendarYear = ref(now.getFullYear())
+const calendarMonth = ref(now.getMonth()) // 0 - 11
+const weekDays = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do']
+
+const currentMonthLabel = computed(() => {
+  return new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric' }).format(
+    new Date(calendarYear.value, calendarMonth.value, 1)
+  )
+})
+
+const leadingEmptyDays = computed(() => {
+  const firstDay = new Date(calendarYear.value, calendarMonth.value, 1).getDay()
+  return (firstDay + 6) % 7 // Lunes = 0 ... Domingo = 6
+})
+
+const calendarDays = computed(() => {
+  const year = calendarYear.value
+  const month = calendarMonth.value
+  const daysInMonth = new Date(year, month + 1, 0).getDate()
+  const today = new Date()
+  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+
+  const days = []
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+    const cams = groupedRecordings.value[dateStr]
+    const sourcesCount = cams ? Object.keys(cams).length : 0
+    const clipsCount = cams ? Object.values(cams).reduce((acc, list) => acc + list.length, 0) : 0
+
+    days.push({
+      dayNumber: d,
+      dateStr,
+      hasRecordings: sourcesCount > 0,
+      sourcesCount,
+      clipsCount,
+      isToday: dateStr === todayStr
+    })
+  }
+  return days
+})
+
+const monthActiveDaysCount = computed(() => {
+  return calendarDays.value.filter(d => d.hasRecordings).length
+})
+
+const latestDate = computed(() => {
+  const dates = Object.keys(groupedRecordings.value).sort((a, b) => new Date(b) - new Date(a))
+  return dates.length > 0 ? dates[0] : null
+})
+
+const selectedDaySummary = computed(() => {
+  if (!selectedDate.value || !groupedRecordings.value[selectedDate.value]) return null
+  const cams = groupedRecordings.value[selectedDate.value]
+  let totalClips = 0
+  const sources = Object.entries(cams).map(([name, list]) => {
+    totalClips += list.length
+    return {
+      name,
+      count: list.length,
+      firstClip: list[0]
+    }
+  })
+  return { sources, totalClips }
+})
+
+const prevMonth = () => {
+  if (calendarMonth.value === 0) {
+    calendarMonth.value = 11
+    calendarYear.value -= 1
+  } else {
+    calendarMonth.value -= 1
+  }
+}
+
+const nextMonth = () => {
+  if (calendarMonth.value === 11) {
+    calendarMonth.value = 0
+    calendarYear.value += 1
+  } else {
+    calendarMonth.value += 1
+  }
+}
+
+const goToLatestDate = () => {
+  if (latestDate.value) {
+    selectDate(latestDate.value, true)
+  }
+}
 
 watch(zoomLevel, (newZoom, oldZoom) => {
   if (!timelineContainer.value) return
@@ -294,16 +471,26 @@ const processRecordings = () => {
   
   groupedRecordings.value = groups
 
-  // Auto-seleccionar la fecha más reciente
+  // Mantener fecha seleccionada si aún tiene grabaciones; si no, elegir la más reciente
   const dates = Object.keys(groups).sort((a, b) => new Date(b) - new Date(a))
   if (dates.length > 0) {
-    selectDate(dates[0])
+    const targetDate = selectedDate.value && groups[selectedDate.value] ? selectedDate.value : dates[0]
+    selectDate(targetDate, true)
+  } else {
+    selectedDate.value = null
+    currentRecording.value = null
   }
 }
 
-const selectDate = (dateStr) => {
+const selectDate = (dateStr, syncCalendar = false) => {
   selectedDate.value = dateStr
   currentRecording.value = null
+
+  if (syncCalendar && dateStr) {
+    const [year, month] = dateStr.split('-').map(Number)
+    calendarYear.value = year
+    calendarMonth.value = month - 1
+  }
   
   // Auto-seleccionar el primer video de la primera cámara en ese día
   const cams = groupedRecordings.value[dateStr]
