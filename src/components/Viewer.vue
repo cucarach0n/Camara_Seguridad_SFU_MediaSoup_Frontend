@@ -15,8 +15,15 @@
         >
           <div class="flex items-start justify-between gap-2">
             <div class="min-w-0 flex-1">
-              <p class="text-sm font-bold text-zinc-200 group-hover:text-white transition-colors truncate">{{ cam.name }}</p>
-              <p class="text-[10px] text-zinc-500 font-mono mt-0.5">{{ cam.id }}</p>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <p class="text-sm font-bold text-zinc-200 group-hover:text-white transition-colors truncate">{{ cam.name }}</p>
+                <span v-if="cam.onvifHabilitado" class="px-1.5 py-0.5 text-[9px] font-bold uppercase rounded bg-amber-500/15 text-amber-300 border border-amber-500/25">ONVIF</span>
+                <span v-if="cam.soportaPtz" class="px-1.5 py-0.5 text-[9px] font-bold uppercase rounded bg-purple-500/15 text-purple-300 border border-purple-500/25">PTZ</span>
+                <span v-if="motionAlerts[cam.id]" class="px-1.5 py-0.5 text-[9px] font-black uppercase rounded bg-rose-500/25 text-rose-300 border border-rose-500/40 animate-pulse">MOVIMIENTO</span>
+              </div>
+              <p class="text-[10px] text-zinc-500 font-mono mt-0.5 truncate">
+                {{ cam.id }}<span v-if="cam.modelo"> · {{ cam.fabricante }} {{ cam.modelo }}</span>
+              </p>
             </div>
             <div class="flex flex-col items-end gap-1.5 shrink-0">
               <span 
@@ -110,6 +117,53 @@
               </span>
             </button>
           </div>
+
+          <!-- Herramientas ONVIF (Fase 3: Snapshot, Sync Hora, Eventos, Reinicio) -->
+          <div v-if="cam.onvifHabilitado" class="mt-1 pt-2.5 border-t border-white/5 grid grid-cols-4 gap-1.5">
+            <button
+              type="button"
+              @click="takeSnapshot(cam)"
+              :disabled="onvifBusy[cam.id]"
+              class="py-1.5 px-1 rounded-lg bg-zinc-900/80 hover:bg-zinc-800 text-zinc-300 hover:text-teal-300 border border-white/5 text-[10px] font-semibold flex flex-col items-center gap-0.5 transition-colors disabled:opacity-50 cursor-pointer"
+              title="Capturar Snapshot JPEG instantáneo"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+              Foto
+            </button>
+            <button
+              type="button"
+              @click="syncCameraTime(cam)"
+              :disabled="onvifBusy[cam.id]"
+              class="py-1.5 px-1 rounded-lg bg-zinc-900/80 hover:bg-zinc-800 text-zinc-300 hover:text-blue-300 border border-white/5 text-[10px] font-semibold flex flex-col items-center gap-0.5 transition-colors disabled:opacity-50 cursor-pointer"
+              title="Sincronizar fecha y hora de la cámara"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+              Hora
+            </button>
+            <button
+              type="button"
+              @click="toggleCameraMotion(cam)"
+              :disabled="onvifBusy[cam.id]"
+              class="py-1.5 px-1 rounded-lg border text-[10px] font-semibold flex flex-col items-center gap-0.5 transition-colors disabled:opacity-50 cursor-pointer"
+              :class="motionEnabled[cam.id]
+                ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                : 'bg-zinc-900/80 hover:bg-zinc-800 text-zinc-300 hover:text-amber-300 border-white/5'"
+              title="Activar/desactivar alertas de movimiento ONVIF"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path></svg>
+              Alertas
+            </button>
+            <button
+              type="button"
+              @click="promptRebootCamera(cam)"
+              :disabled="onvifBusy[cam.id]"
+              class="py-1.5 px-1 rounded-lg bg-zinc-900/80 hover:bg-red-500/20 text-zinc-300 hover:text-red-300 border border-white/5 hover:border-red-500/30 text-[10px] font-semibold flex flex-col items-center gap-0.5 transition-colors disabled:opacity-50 cursor-pointer"
+              title="Reiniciar cámara IP por ONVIF"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+              Reiniciar
+            </button>
+          </div>
         </div>
 
         <div v-if="rtspCameras.length === 0" class="flex flex-col items-center justify-center py-10 text-zinc-500 text-xs border border-dashed border-white/10 rounded-2xl bg-zinc-950/30">
@@ -147,13 +201,149 @@
             </div>
             
             <div class="flex gap-2">
-              <button @click="toggleZoom(cam.id)" class="p-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg backdrop-blur-sm transition-colors border border-white/10" title="Alternar Zoom">
+              <button
+                v-if="cam.type === 'rtsp' && getRtspMeta(cam.id)?.soportaPtz"
+                @click="togglePtzPanel(cam.id)"
+                class="p-1.5 rounded-lg backdrop-blur-sm transition-colors border cursor-pointer"
+                :class="ptzOpen[cam.id] ? 'bg-purple-500/80 border-purple-300 text-white' : 'bg-white/10 hover:bg-white/20 text-white border-white/10'"
+                title="Controles PTZ y Presets"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l4-4 4 4m0 6l-4 4-4-4m-6-2l-4-4 4-4m12 8l4-4-4-4"></path></svg>
+              </button>
+              <button @click="toggleZoom(cam.id)" class="p-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg backdrop-blur-sm transition-colors border border-white/10 cursor-pointer" title="Alternar Zoom">
                 <svg v-if="videoZoom[cam.id]" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7"></path></svg>
                 <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM13 10H7"></path></svg>
               </button>
-              <button @click="toggleFullscreen('video-' + cam.id)" class="p-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg backdrop-blur-sm transition-colors border border-white/10" title="Pantalla Completa">
+              <button @click="toggleFullscreen('video-' + cam.id)" class="p-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg backdrop-blur-sm transition-colors border border-white/10 cursor-pointer" title="Pantalla Completa">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"></path></svg>
               </button>
+            </div>
+          </div>
+
+          <!-- Overlay Flotante de Control PTZ + Presets (Fase 2) -->
+          <div
+            v-if="cam.type === 'rtsp' && ptzOpen[cam.id]"
+            @click.stop
+            @dblclick.stop
+            class="absolute top-3 right-3 z-30 w-52 bg-zinc-950/85 backdrop-blur-md border border-white/15 rounded-2xl p-3 shadow-2xl flex flex-col gap-2.5"
+          >
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-black uppercase tracking-wider text-purple-300">Control PTZ</span>
+              <button @click="togglePtzPanel(cam.id)" class="text-zinc-400 hover:text-white text-xs px-1 cursor-pointer">&times;</button>
+            </div>
+
+            <!-- D-Pad Direccional -->
+            <div class="grid grid-cols-3 gap-1 w-28 mx-auto">
+              <div></div>
+              <button
+                type="button"
+                @pointerdown.prevent="ptzMove(cam.id, 0, 0.5, 0)"
+                @pointerup="ptzStop(cam.id)"
+                @pointerleave="ptzStop(cam.id)"
+                @pointercancel="ptzStop(cam.id)"
+                class="h-8 rounded-lg bg-zinc-800 hover:bg-purple-600 text-white flex items-center justify-center transition-colors active:scale-95 cursor-pointer select-none"
+                title="Arriba"
+              >▲</button>
+              <div></div>
+
+              <button
+                type="button"
+                @pointerdown.prevent="ptzMove(cam.id, -0.5, 0, 0)"
+                @pointerup="ptzStop(cam.id)"
+                @pointerleave="ptzStop(cam.id)"
+                @pointercancel="ptzStop(cam.id)"
+                class="h-8 rounded-lg bg-zinc-800 hover:bg-purple-600 text-white flex items-center justify-center transition-colors active:scale-95 cursor-pointer select-none"
+                title="Izquierda"
+              >◀</button>
+              <button
+                type="button"
+                @click="ptzGotoHome(cam.id)"
+                class="h-8 rounded-lg bg-zinc-900 hover:bg-teal-600 text-teal-400 hover:text-white border border-white/10 text-[10px] font-bold flex items-center justify-center transition-colors cursor-pointer"
+                title="Ir a posición Home"
+              >⌂</button>
+              <button
+                type="button"
+                @pointerdown.prevent="ptzMove(cam.id, 0.5, 0, 0)"
+                @pointerup="ptzStop(cam.id)"
+                @pointerleave="ptzStop(cam.id)"
+                @pointercancel="ptzStop(cam.id)"
+                class="h-8 rounded-lg bg-zinc-800 hover:bg-purple-600 text-white flex items-center justify-center transition-colors active:scale-95 cursor-pointer select-none"
+                title="Derecha"
+              >▶</button>
+
+              <div></div>
+              <button
+                type="button"
+                @pointerdown.prevent="ptzMove(cam.id, 0, -0.5, 0)"
+                @pointerup="ptzStop(cam.id)"
+                @pointerleave="ptzStop(cam.id)"
+                @pointercancel="ptzStop(cam.id)"
+                class="h-8 rounded-lg bg-zinc-800 hover:bg-purple-600 text-white flex items-center justify-center transition-colors active:scale-95 cursor-pointer select-none"
+                title="Abajo"
+              >▼</button>
+              <div></div>
+            </div>
+
+            <!-- Zoom -->
+            <div class="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                @pointerdown.prevent="ptzMove(cam.id, 0, 0, 0.5)"
+                @pointerup="ptzStop(cam.id)"
+                @pointerleave="ptzStop(cam.id)"
+                @pointercancel="ptzStop(cam.id)"
+                class="py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[11px] font-bold cursor-pointer select-none"
+              >Zoom +</button>
+              <button
+                type="button"
+                @pointerdown.prevent="ptzMove(cam.id, 0, 0, -0.5)"
+                @pointerup="ptzStop(cam.id)"
+                @pointerleave="ptzStop(cam.id)"
+                @pointercancel="ptzStop(cam.id)"
+                class="py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[11px] font-bold cursor-pointer select-none"
+              >Zoom -</button>
+            </div>
+
+            <!-- Presets -->
+            <div class="border-t border-white/10 pt-2">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-[10px] font-bold text-zinc-400">Presets</span>
+                <button @click="loadPresets(cam.id)" class="text-[10px] text-teal-400 hover:underline cursor-pointer">Actualizar</button>
+              </div>
+              <div v-if="(ptzPresets[cam.id] || []).length > 0" class="flex flex-wrap gap-1 max-h-16 overflow-y-auto mb-1.5">
+                <div
+                  v-for="p in ptzPresets[cam.id]"
+                  :key="p.token"
+                  class="flex items-center bg-zinc-800/90 border border-white/10 rounded-md overflow-hidden"
+                >
+                  <button
+                    type="button"
+                    @click="ptzGotoPreset(cam.id, p.token)"
+                    class="px-1.5 py-0.5 text-[10px] text-zinc-200 hover:bg-teal-500/20 hover:text-teal-300 cursor-pointer"
+                  >{{ p.name }}</button>
+                  <button
+                    type="button"
+                    @click="ptzRemovePreset(cam.id, p.token)"
+                    class="px-1 py-0.5 text-[10px] text-zinc-500 hover:text-red-400 cursor-pointer"
+                    title="Eliminar preset"
+                  >&times;</button>
+                </div>
+              </div>
+              <div class="flex gap-1">
+                <input
+                  v-model="newPresetNames[cam.id]"
+                  type="text"
+                  placeholder="Nuevo preset..."
+                  class="flex-1 min-w-0 bg-zinc-900 border border-white/10 rounded-md px-2 py-1 text-[10px] text-white outline-none focus:border-purple-400"
+                  @keyup.enter="ptzCreatePreset(cam.id)"
+                >
+                <button
+                  type="button"
+                  @click="ptzCreatePreset(cam.id)"
+                  class="px-2 py-1 rounded-md bg-purple-600 hover:bg-purple-500 text-white text-[10px] font-bold cursor-pointer"
+                  title="Guardar posición actual como preset"
+                >+</button>
+              </div>
             </div>
           </div>
         </div>
@@ -219,6 +409,76 @@
           </div>
         </div>
       </div>
+
+      <!-- Modal de Snapshot ONVIF -->
+      <div
+        v-if="snapshotModal"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+        @click.self="snapshotModal = null"
+      >
+        <div class="bg-zinc-900 border border-white/10 rounded-2xl p-5 max-w-2xl w-full shadow-2xl">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-base font-bold text-white">Snapshot ONVIF · {{ snapshotModal.name }}</h3>
+              <p class="text-[11px] text-zinc-400 font-mono">{{ snapshotModal.timestamp }}</p>
+            </div>
+            <button @click="snapshotModal = null" class="text-zinc-400 hover:text-white text-xl px-2 cursor-pointer">&times;</button>
+          </div>
+          <div class="bg-black rounded-xl overflow-hidden border border-white/10 flex items-center justify-center max-h-[65vh]">
+            <img :src="snapshotModal.dataUrl" alt="Snapshot" class="w-full h-full object-contain max-h-[65vh]" />
+          </div>
+          <div class="flex justify-end gap-2 mt-4">
+            <a
+              :href="snapshotModal.dataUrl"
+              :download="`snapshot-${snapshotModal.id}-${Date.now()}.jpg`"
+              class="px-4 py-2 rounded-xl text-xs font-bold bg-teal-500 hover:bg-teal-400 text-zinc-950 transition-colors"
+            >Descargar JPG</a>
+            <button
+              type="button"
+              @click="snapshotModal = null"
+              class="px-4 py-2 rounded-xl text-xs font-semibold bg-zinc-800 hover:bg-zinc-700 text-zinc-200 cursor-pointer"
+            >Cerrar</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal de confirmación para reiniciar cámara IP -->
+      <div
+        v-if="cameraToReboot"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+        @click.self="cameraToReboot = null"
+      >
+        <div class="bg-zinc-900 border border-white/10 rounded-2xl p-6 max-w-md w-full shadow-2xl">
+          <h3 class="text-lg font-bold text-white">Reiniciar Cámara IP</h3>
+          <p class="text-sm text-zinc-400 mt-1.5 leading-relaxed">
+            ¿Deseas enviar un reinicio físico por ONVIF a <span class="text-white font-semibold">"{{ cameraToReboot.name }}"</span>?
+            La transmisión se interrumpirá brevemente mientras reinicia el dispositivo.
+          </p>
+          <div class="flex justify-end gap-3 mt-6">
+            <button
+              type="button"
+              @click="cameraToReboot = null"
+              class="px-4 py-2 rounded-xl text-sm font-semibold bg-zinc-800 hover:bg-zinc-700 text-zinc-200 cursor-pointer"
+            >Cancelar</button>
+            <button
+              type="button"
+              @click="confirmRebootCamera"
+              class="px-4 py-2 rounded-xl text-sm font-bold bg-amber-500 hover:bg-amber-400 text-zinc-950 cursor-pointer"
+            >Sí, reiniciar</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Toast de notificaciones ONVIF -->
+      <div
+        v-if="onvifToast"
+        class="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl border shadow-2xl text-xs font-semibold backdrop-blur-md transition-all"
+        :class="onvifToast.type === 'error'
+          ? 'bg-red-950/90 border-red-500/40 text-red-200'
+          : 'bg-zinc-900/95 border-teal-500/40 text-teal-200'"
+      >
+        {{ onvifToast.message }}
+      </div>
     </Teleport>
   </div>
 </template>
@@ -258,9 +518,19 @@ let device = null
 let recvTransport = null
 const activeCameraIds = ref(new Set())
 const loadingCameraIds = ref(new Set())
+const consumingProducerIds = new Set()
 let isDeviceReady = false
 
+const handleCameraRegistered = () => {
+  if (socket && socket.connected) {
+    socket.emit('get-rtsp-cameras', (list) => {
+      if (Array.isArray(list)) rtspCameras.value = list
+    })
+  }
+}
+
 onMounted(async () => {
+  window.addEventListener('rtsp-camera-registered', handleCameraRegistered)
   const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3000'
   socket = io(backendUrl, {
     auth: (cb) => {
@@ -271,40 +541,33 @@ onMounted(async () => {
   socket.on('connect', async () => {
     console.log('Conectado al servidor de Mediasoup')
     await initDevice()
-    // Solicitar IDs de productores existentes al conectar
+
+    // 1. Solicitar lista de cámaras RTSP primero (con nombres reales y estado isLive)
+    const list = await new Promise(resolve => socket.emit('get-rtsp-cameras', resolve))
+    rtspCameras.value = Array.isArray(list) ? list : []
+
+    // 2. Consumir productores activos de webcam
     const producerIds = await new Promise(resolve => socket.emit('getStreamerId', resolve))
-    for (const pid of producerIds) {
+    for (const pid of (producerIds || [])) {
       await consumeTrack(pid)
     }
 
-    // Solicitar lista de cámaras RTSP
-    const list = await new Promise(resolve => socket.emit('get-rtsp-cameras', resolve))
-    rtspCameras.value = list
-
-    // Auto-reconectar cámaras RTSP que estaban activas antes de la desconexión
-    for (const camId of activeCameraIds.value) {
-      try {
-        console.log(`Auto-reconectando cámara RTSP: ${camId}`);
-        await new Promise((resolve, reject) => {
-          socket.emit('request-camera-stream', { cameraId: camId }, (res) => {
-            if (res && res.error) reject(new Error(res.error));
-            else resolve(res);
-          });
-        });
-      } catch (err) {
-        console.error(`Fallo auto-reconexión de cámara ${camId}:`, err);
-        activeCameraIds.value.delete(camId);
-      }
-    }
-
-    isDeviceReady = true;
-
-    // Si rtspCameras ya tiene datos (vino antes), reconectar ahora
+    // 3. Reconectar cámaras RTSP vivas en el servidor o activas antes de la desconexión
+    const camerasToConnect = new Set(activeCameraIds.value)
     for (const cam of rtspCameras.value) {
-      if (cam.isLive && !activeCameraIds.value.has(cam.id) && !loadingCameraIds.value.has(cam.id)) {
-        requestCameraStream(cam);
+      if (cam.isLive) {
+        camerasToConnect.add(cam.id)
       }
     }
+
+    for (const camId of camerasToConnect) {
+      if (!loadingCameraIds.value.has(camId)) {
+        const camObj = rtspCameras.value.find(c => c.id === camId) || { id: camId }
+        await requestCameraStream(camObj, { silent: true })
+      }
+    }
+
+    isDeviceReady = true
   })
 
   socket.on('disconnect', () => {
@@ -361,9 +624,18 @@ onMounted(async () => {
       }
     }
   })
+
+  socket.on('camera-motion', ({ cameraId, cameraName }) => {
+    motionAlerts.value[cameraId] = true
+    showOnvifToast(`Movimiento detectado en "${cameraName || cameraId}"`)
+    setTimeout(() => {
+      motionAlerts.value[cameraId] = false
+    }, 8000)
+  })
 })
 
 onUnmounted(() => {
+  window.removeEventListener('rtsp-camera-registered', handleCameraRegistered)
   if (socket) socket.disconnect()
 })
 
@@ -396,6 +668,11 @@ async function initDevice() {
 }
 
 async function consumeTrack(producerId) {
+  if (!producerId || !recvTransport || !device) return
+  if (consumingProducerIds.has(producerId)) return
+  if (cameras.value.some(c => c.producerIds.includes(producerId))) return
+
+  consumingProducerIds.add(producerId)
   try {
     const { id, kind, rtpParameters, appData } = await new Promise(resolve => 
       socket.emit('consume', { producerId, rtpCapabilities: device.rtpCapabilities }, resolve)
@@ -410,6 +687,9 @@ async function consumeTrack(producerId) {
 
     const streamId = appData?.cameraId || appData?.socketId || producerId;
     const isRtsp = !!appData?.cameraId;
+    if (isRtsp) {
+      activeCameraIds.value.add(streamId);
+    }
 
     let streamObj = cameras.value.find(c => c.id === streamId);
     if (!streamObj) {
@@ -425,9 +705,20 @@ async function consumeTrack(producerId) {
       cameras.value.push(streamObj);
     }
 
+    // Evitar pistas duplicadas del mismo tipo (video/audio) dentro del MediaStream
+    streamObj.mediaStream
+      .getTracks()
+      .filter(t => t.kind === consumer.track.kind)
+      .forEach(oldTrack => {
+        streamObj.mediaStream.removeTrack(oldTrack);
+        oldTrack.stop();
+      });
+
     // Agregar track al MediaStream existente del grupo
     streamObj.mediaStream.addTrack(consumer.track);
-    streamObj.producerIds.push(producerId);
+    if (!streamObj.producerIds.includes(producerId)) {
+      streamObj.producerIds.push(producerId);
+    }
 
     // Detectar cierre del productor desde el lado de MediaSoup
     consumer.on('producerclose', () => {
@@ -448,16 +739,20 @@ async function consumeTrack(producerId) {
     await nextTick();
     const videoEl = document.getElementById('video-' + streamId);
     if (videoEl) {
-      videoEl.srcObject = streamObj.mediaStream;
+      if (videoEl.srcObject !== streamObj.mediaStream) {
+        videoEl.srcObject = streamObj.mediaStream;
+      }
       videoEl.play().catch(e => console.warn('Error autoplay:', e));
     }
 
   } catch (err) {
     console.error('Error consuming track:', err)
+  } finally {
+    consumingProducerIds.delete(producerId)
   }
 }
 
-async function requestCameraStream(camera) {
+async function requestCameraStream(camera, options = {}) {
   try {
     loadingCameraIds.value.add(camera.id);
     await new Promise((resolve, reject) => {
@@ -477,7 +772,10 @@ async function requestCameraStream(camera) {
     });
   } catch (err) {
     console.error('Error al activar stream de la cámara:', err);
-    alert('No se pudo activar: ' + (err.message || 'Sin permisos'));
+    activeCameraIds.value.delete(camera.id);
+    if (!options.silent) {
+      alert('No se pudo activar: ' + (err.message || 'Sin permisos'));
+    }
   } finally {
     loadingCameraIds.value.delete(camera.id);
   }
@@ -575,6 +873,170 @@ async function confirmDeleteCamera() {
     deleteCameraError.value = err.response?.data?.message || 'Error al eliminar la cámara'
   } finally {
     isDeletingCamera.value = false
+  }
+}
+
+// ==================== CONTROLES ONVIF (FASE 2 Y FASE 3) ====================
+const ptzOpen = ref({})
+const ptzPresets = ref({})
+const newPresetNames = ref({})
+const ptzMovingIds = new Set()
+
+const onvifBusy = ref({})
+const motionEnabled = ref({})
+const motionAlerts = ref({})
+const snapshotModal = ref(null)
+const cameraToReboot = ref(null)
+const onvifToast = ref(null)
+let toastTimer = null
+
+function showOnvifToast(message, type = 'success') {
+  onvifToast.value = { message, type }
+  if (toastTimer) clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => {
+    onvifToast.value = null
+  }, 4000)
+}
+
+function getRtspMeta(camId) {
+  return rtspCameras.value.find(c => String(c.id) === String(camId))
+}
+
+function togglePtzPanel(camId) {
+  const next = !ptzOpen.value[camId]
+  ptzOpen.value[camId] = next
+  if (next && !ptzPresets.value[camId]) {
+    loadPresets(camId)
+  }
+}
+
+function ptzMove(camId, x, y, zoom) {
+  if (!socket || !socket.connected) return
+  ptzMovingIds.add(String(camId))
+  socket.emit('onvif-ptz-move', { cameraId: String(camId), x, y, zoom }, (res) => {
+    if (res && !res.success) {
+      showOnvifToast(res.error || 'Error enviando movimiento PTZ', 'error')
+    }
+  })
+}
+
+function ptzStop(camId) {
+  const key = String(camId)
+  if (!ptzMovingIds.has(key)) return
+  ptzMovingIds.delete(key)
+  if (!socket || !socket.connected) return
+  socket.emit('onvif-ptz-stop', { cameraId: key })
+}
+
+async function ptzGotoHome(camId) {
+  try {
+    await http.post(`/onvif/cameras/${camId}/ptz/home`)
+  } catch (err) {
+    showOnvifToast(err.response?.data?.message || 'La cámara no soporta posición Home', 'error')
+  }
+}
+
+async function loadPresets(camId) {
+  try {
+    const res = await http.get(`/onvif/cameras/${camId}/ptz/presets`)
+    ptzPresets.value[camId] = Array.isArray(res.data) ? res.data : []
+  } catch (err) {
+    showOnvifToast(err.response?.data?.message || 'Error cargando presets', 'error')
+  }
+}
+
+async function ptzGotoPreset(camId, token) {
+  try {
+    await http.post(`/onvif/cameras/${camId}/ptz/presets/${encodeURIComponent(token)}/goto`)
+  } catch (err) {
+    showOnvifToast(err.response?.data?.message || 'Error al mover al preset', 'error')
+  }
+}
+
+async function ptzCreatePreset(camId) {
+  const name = (newPresetNames.value[camId] || '').trim()
+  if (!name) return
+  try {
+    await http.post(`/onvif/cameras/${camId}/ptz/presets`, { presetName: name })
+    newPresetNames.value[camId] = ''
+    await loadPresets(camId)
+    showOnvifToast(`Preset "${name}" guardado`)
+  } catch (err) {
+    showOnvifToast(err.response?.data?.message || 'Error al guardar preset', 'error')
+  }
+}
+
+async function ptzRemovePreset(camId, token) {
+  try {
+    await http.delete(`/onvif/cameras/${camId}/ptz/presets/${encodeURIComponent(token)}`)
+    await loadPresets(camId)
+    showOnvifToast('Preset eliminado')
+  } catch (err) {
+    showOnvifToast(err.response?.data?.message || 'Error eliminando preset', 'error')
+  }
+}
+
+async function takeSnapshot(cam) {
+  onvifBusy.value[cam.id] = true
+  try {
+    const res = await http.post(`/onvif/cameras/${cam.id}/snapshot`)
+    const { contentType, base64 } = res.data || {}
+    if (!base64) throw new Error('Respuesta de snapshot vacía')
+    snapshotModal.value = {
+      id: cam.id,
+      name: cam.name,
+      timestamp: new Date().toLocaleString(),
+      dataUrl: `data:${contentType || 'image/jpeg'};base64,${base64}`,
+    }
+  } catch (err) {
+    showOnvifToast(err.response?.data?.message || 'No se pudo obtener el snapshot ONVIF', 'error')
+  } finally {
+    onvifBusy.value[cam.id] = false
+  }
+}
+
+async function syncCameraTime(cam) {
+  onvifBusy.value[cam.id] = true
+  try {
+    await http.post(`/onvif/cameras/${cam.id}/sync-time`)
+    showOnvifToast(`Hora sincronizada en "${cam.name}"`)
+  } catch (err) {
+    showOnvifToast(err.response?.data?.message || 'Error sincronizando hora ONVIF', 'error')
+  } finally {
+    onvifBusy.value[cam.id] = false
+  }
+}
+
+async function toggleCameraMotion(cam) {
+  onvifBusy.value[cam.id] = true
+  const next = !motionEnabled.value[cam.id]
+  try {
+    const res = await http.post(`/onvif/cameras/${cam.id}/motion-events`, { enable: next })
+    motionEnabled.value[cam.id] = Boolean(res.data?.active)
+    showOnvifToast(next ? `Alertas de movimiento activadas en "${cam.name}"` : `Alertas desactivadas en "${cam.name}"`)
+  } catch (err) {
+    showOnvifToast(err.response?.data?.message || 'La cámara no soporta eventos ONVIF', 'error')
+  } finally {
+    onvifBusy.value[cam.id] = false
+  }
+}
+
+function promptRebootCamera(cam) {
+  cameraToReboot.value = cam
+}
+
+async function confirmRebootCamera() {
+  const cam = cameraToReboot.value
+  if (!cam) return
+  cameraToReboot.value = null
+  onvifBusy.value[cam.id] = true
+  try {
+    await http.post(`/onvif/cameras/${cam.id}/reboot`)
+    showOnvifToast(`Reinicio enviado a "${cam.name}"`)
+  } catch (err) {
+    showOnvifToast(err.response?.data?.message || 'Error enviando reinicio ONVIF', 'error')
+  } finally {
+    onvifBusy.value[cam.id] = false
   }
 }
 </script>
