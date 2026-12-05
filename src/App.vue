@@ -3,7 +3,7 @@
     <!-- Navbar global (Glassmorphism) -->
     <header 
       v-if="auth.token" 
-      class="w-full sticky top-0 z-50 bg-zinc-950/80 backdrop-blur-md border-b border-white/5 p-4 flex justify-between items-center transition-all duration-300"
+      class="w-full sticky top-0 z-50 bg-zinc-950/80 backdrop-blur-md border-b border-white/5 px-4 py-2.5 flex justify-between items-center transition-all duration-300"
     >
       <div class="flex items-center gap-6">
         <h1 class="text-xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-teal-400 via-cyan-400 to-blue-500 flex items-center gap-2">
@@ -54,7 +54,7 @@
       </div>
     </transition>
 
-    <main class="flex-grow flex flex-col items-center p-4 sm:p-6 lg:p-8 w-full max-w-screen-2xl mx-auto">
+    <main class="flex-grow flex flex-col items-center p-2 sm:p-3 lg:p-4 w-full mx-auto min-h-0">
       <router-view v-slot="{ Component }">
         <transition name="fade" mode="out-in">
           <component :is="Component" />

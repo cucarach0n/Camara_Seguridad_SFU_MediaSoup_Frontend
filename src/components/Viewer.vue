@@ -1,11 +1,24 @@
 <template>
-  <div class="grid grid-cols-1 lg:grid-cols-4 gap-6 animate-[fade-in_0.5s_ease-out]">
-    <!-- Panel Izquierdo: Lista de Cámaras IP de Vigilancia -->
-    <div class="lg:col-span-1 bg-zinc-900/40 backdrop-blur-xl p-5 rounded-3xl shadow-2xl border border-white/5 flex flex-col h-full max-h-[85vh]">
-      <h3 class="text-lg font-black mb-5 flex items-center gap-2 text-white">
-        <span class="inline-block w-2.5 h-2.5 rounded-full bg-teal-500 shadow-[0_0_8px_rgba(20,184,166,0.8)] animate-pulse"></span>
-        Nodos RTSP (LAN)
-      </h3>
+  <div class="flex flex-col lg:flex-row gap-3 lg:gap-4 h-full lg:h-[calc(100vh-140px)] min-h-[520px] animate-[fade-in_0.5s_ease-out]">
+    <!-- Panel Izquierdo Colapsable: Lista de Cámaras IP de Vigilancia -->
+    <div
+      v-show="showSidebar"
+      class="w-full lg:w-72 xl:w-80 shrink-0 bg-zinc-900/40 backdrop-blur-xl p-4 rounded-2xl shadow-2xl border border-white/5 flex flex-col max-h-[420px] lg:max-h-none lg:h-full"
+    >
+      <div class="flex items-center justify-between mb-4 shrink-0">
+        <h3 class="text-base font-black flex items-center gap-2 text-white">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-teal-500 shadow-[0_0_8px_rgba(20,184,166,0.8)] animate-pulse"></span>
+          Nodos RTSP (LAN)
+        </h3>
+        <button
+          type="button"
+          @click="toggleSidebar"
+          class="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+          title="Ocultar panel de nodos para ampliar el muro"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 19l-7-7 7-7m8 14l-7-7 7-7"></path></svg>
+        </button>
+      </div>
       
       <div class="space-y-3 flex-1 overflow-y-auto pr-2 custom-scrollbar">
         <div 
@@ -174,19 +187,73 @@
     </div>
 
     <!-- Panel Derecho: Grid de Transmisiones en Vivo -->
-    <div class="lg:col-span-3 bg-zinc-900/40 backdrop-blur-xl p-6 rounded-3xl shadow-2xl border border-white/5 flex flex-col h-full max-h-[85vh]">
-      <div class="flex items-center justify-between mb-6">
-        <h2 class="text-2xl font-black text-white flex items-center gap-3">
-          <svg class="w-6 h-6 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
-          Muro de Monitoreo
-        </h2>
-        <div class="px-3 py-1.5 bg-zinc-950/80 rounded-lg text-xs font-bold text-zinc-400 border border-white/5 shadow-inner">
-          <span class="text-teal-400">{{ cameras.length }}</span> ACTIVAS
+    <div
+      ref="wallContainer"
+      class="flex-1 min-w-0 flex flex-col h-full shadow-2xl border border-white/5 transition-all"
+      :class="isWallFullscreen ? 'bg-zinc-950 p-3 rounded-none border-none' : 'bg-zinc-900/40 backdrop-blur-xl p-3 sm:p-4 rounded-2xl'"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3 shrink-0">
+        <div class="flex items-center gap-2.5">
+          <button
+            type="button"
+            @click="toggleSidebar"
+            v-if="!isWallFullscreen"
+            class="px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors flex items-center gap-1.5 cursor-pointer"
+            :class="showSidebar
+              ? 'bg-zinc-800/80 border-white/10 text-zinc-300 hover:text-white'
+              : 'bg-teal-500/15 border-teal-500/30 text-teal-300 hover:bg-teal-500/25'"
+            :title="showSidebar ? 'Ocultar lista de cámaras' : 'Mostrar lista de cámaras'"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+            <span class="hidden sm:inline">{{ showSidebar ? 'Ocultar Nodos' : `Nodos (${rtspCameras.length})` }}</span>
+          </button>
+
+          <h2 class="text-lg sm:text-xl font-black text-white flex items-center gap-2">
+            <svg class="w-5 h-5 text-zinc-400 hidden sm:block" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
+            Muro de Monitoreo
+          </h2>
+          <div class="px-2.5 py-1 bg-zinc-950/80 rounded-lg text-[11px] font-bold text-zinc-400 border border-white/5 shadow-inner">
+            <span class="text-teal-400">{{ cameras.length }}</span> ACTIVAS
+          </div>
+        </div>
+
+        <!-- Selector de Mosaico + Pantalla Completa del Muro -->
+        <div class="flex items-center gap-2">
+          <div class="flex gap-1 p-1 bg-zinc-950/70 border border-white/5 rounded-lg">
+            <button
+              v-for="opt in gridOptions"
+              :key="opt.value"
+              type="button"
+              @click="setGridMode(opt.value)"
+              class="px-2 py-1 rounded text-[11px] font-bold transition-colors cursor-pointer"
+              :class="gridMode === opt.value ? 'bg-teal-500 text-zinc-950' : 'text-zinc-400 hover:text-white'"
+              :title="opt.title"
+            >{{ opt.label }}</button>
+          </div>
+
+          <button
+            type="button"
+            @click="toggleWallFullscreen"
+            class="px-2.5 py-1.5 rounded-lg bg-zinc-800/80 hover:bg-zinc-700 text-zinc-200 border border-white/10 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+            :title="isWallFullscreen ? 'Salir de pantalla completa' : 'Ver Muro en Pantalla Completa'"
+          >
+            <svg v-if="!isWallFullscreen" class="w-4 h-4 text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"></path></svg>
+            <svg v-else class="w-4 h-4 text-rose-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 9V4H4m0 0l5 5M15 9V4h5m0 0l-5 5M9 15v5H4m0 0l5-5M15 15v5h5m0 0l-5-5"></path></svg>
+            <span class="hidden sm:inline">{{ isWallFullscreen ? 'Salir' : 'Pantalla Completa' }}</span>
+          </button>
         </div>
       </div>
       
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 overflow-y-auto custom-scrollbar pr-2 content-start">
-        <div v-for="cam in cameras" :key="cam.id" class="aspect-video bg-black rounded-2xl overflow-hidden relative shadow-[0_0_15px_rgba(0,0,0,0.5)] group ring-1 ring-white/10 hover:ring-teal-500/50 transition-all duration-300">
+      <div
+        class="grid gap-3 flex-1 min-h-0 overflow-y-auto custom-scrollbar pr-1"
+        :class="[gridColsClass, isSingleCameraView ? 'grid-rows-1' : 'content-start']"
+      >
+        <div
+          v-for="cam in cameras"
+          :key="cam.id"
+          class="bg-black rounded-2xl overflow-hidden relative shadow-[0_0_15px_rgba(0,0,0,0.5)] group ring-1 ring-white/10 hover:ring-teal-500/50 transition-all duration-300"
+          :class="isSingleCameraView ? 'w-full h-full min-h-[280px]' : 'aspect-video w-full'"
+        >
           <video :id="'video-' + cam.id" autoplay playsinline 
             class="w-full h-full transition-all duration-300"
             :class="videoZoom[cam.id] ? 'object-contain' : 'object-cover'"
@@ -484,7 +551,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { io } from 'socket.io-client'
 import * as mediasoupClient from 'mediasoup-client'
 import { useAuthStore } from '../stores/auth.store'
@@ -494,6 +561,57 @@ const cameras = ref([])
 const rtspCameras = ref([])
 const videoZoom = ref({}) // track zoom state per camera
 const visibleRtspUrls = ref({})
+
+// Controles de pantalla completa y distribución del muro
+const wallContainer = ref(null)
+const showSidebar = ref(localStorage.getItem('nvr_show_sidebar') !== 'false')
+const gridMode = ref(localStorage.getItem('nvr_grid_mode') || 'auto')
+const isWallFullscreen = ref(false)
+
+const gridOptions = [
+  { value: 'auto', label: 'Auto', title: 'Distribución automática según cámaras activas' },
+  { value: '1', label: '1×1', title: '1 cámara por fila (máximo tamaño)' },
+  { value: '2', label: '2×2', title: '2 columnas' },
+  { value: '3', label: '3×3', title: '3 columnas' },
+]
+
+const isSingleCameraView = computed(() => {
+  return (gridMode.value === '1' && cameras.value.length >= 1) || (gridMode.value === 'auto' && cameras.value.length === 1)
+})
+
+const gridColsClass = computed(() => {
+  if (gridMode.value === '1') return 'grid-cols-1'
+  if (gridMode.value === '2') return 'grid-cols-1 md:grid-cols-2'
+  if (gridMode.value === '3') return 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3'
+  // Auto
+  if (cameras.value.length <= 1) return 'grid-cols-1'
+  if (cameras.value.length <= 4) return 'grid-cols-1 md:grid-cols-2'
+  return 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3'
+})
+
+function toggleSidebar() {
+  showSidebar.value = !showSidebar.value
+  localStorage.setItem('nvr_show_sidebar', String(showSidebar.value))
+}
+
+function setGridMode(mode) {
+  gridMode.value = mode
+  localStorage.setItem('nvr_grid_mode', mode)
+}
+
+function toggleWallFullscreen() {
+  const el = wallContainer.value
+  if (!el) return
+  if (!document.fullscreenElement) {
+    el.requestFullscreen?.() || el.webkitRequestFullscreen?.()
+  } else {
+    document.exitFullscreen?.()
+  }
+}
+
+function handleFullscreenChange() {
+  isWallFullscreen.value = document.fullscreenElement === wallContainer.value
+}
 
 function toggleRtspVisibility(camId) {
   visibleRtspUrls.value[camId] = !visibleRtspUrls.value[camId]
@@ -531,6 +649,7 @@ const handleCameraRegistered = () => {
 
 onMounted(async () => {
   window.addEventListener('rtsp-camera-registered', handleCameraRegistered)
+  document.addEventListener('fullscreenchange', handleFullscreenChange)
   const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3000'
   socket = io(backendUrl, {
     auth: (cb) => {
@@ -636,6 +755,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   window.removeEventListener('rtsp-camera-registered', handleCameraRegistered)
+  document.removeEventListener('fullscreenchange', handleFullscreenChange)
   if (socket) socket.disconnect()
 })
 
