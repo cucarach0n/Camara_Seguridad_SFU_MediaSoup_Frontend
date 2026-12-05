@@ -15,6 +15,7 @@
         <nav class="hidden lg:flex gap-1 ml-4 text-sm font-medium">
           <router-link to="/" class="px-4 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5 transition-all duration-200" active-class="!text-teal-400 bg-teal-500/10 shadow-inner">Dashboard</router-link>
           <router-link to="/grabaciones" class="px-4 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5 transition-all duration-200" active-class="!text-teal-400 bg-teal-500/10 shadow-inner">Grabaciones</router-link>
+          <router-link to="/galeria" class="px-4 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5 transition-all duration-200" active-class="!text-teal-400 bg-teal-500/10 shadow-inner">Galería</router-link>
           <router-link v-if="auth.isAdmin()" to="/admin" class="px-4 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5 transition-all duration-200" active-class="!text-teal-400 bg-teal-500/10 shadow-inner">Admin Panel</router-link>
         </nav>
       </div>
@@ -44,6 +45,7 @@
       <div v-if="auth.token && mobileMenuOpen" class="lg:hidden absolute top-[73px] left-0 right-0 bg-zinc-950/95 backdrop-blur-xl border-b border-white/10 z-40 p-4 flex flex-col gap-2 shadow-2xl">
         <router-link @click="mobileMenuOpen = false" to="/" class="px-4 py-3 rounded-xl text-zinc-300 hover:text-white hover:bg-white/5 transition-all font-medium" active-class="!text-teal-400 bg-teal-500/10 border border-teal-500/20">Dashboard</router-link>
         <router-link @click="mobileMenuOpen = false" to="/grabaciones" class="px-4 py-3 rounded-xl text-zinc-300 hover:text-white hover:bg-white/5 transition-all font-medium" active-class="!text-teal-400 bg-teal-500/10 border border-teal-500/20">Grabaciones</router-link>
+        <router-link @click="mobileMenuOpen = false" to="/galeria" class="px-4 py-3 rounded-xl text-zinc-300 hover:text-white hover:bg-white/5 transition-all font-medium" active-class="!text-teal-400 bg-teal-500/10 border border-teal-500/20">Galería</router-link>
         <router-link v-if="auth.isAdmin()" @click="mobileMenuOpen = false" to="/admin" class="px-4 py-3 rounded-xl text-zinc-300 hover:text-white hover:bg-white/5 transition-all font-medium" active-class="!text-teal-400 bg-teal-500/10 border border-teal-500/20">Admin Panel</router-link>
         
         <div class="h-px bg-white/10 my-2"></div>

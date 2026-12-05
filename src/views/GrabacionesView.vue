@@ -125,15 +125,23 @@
             <div class="flex-1 overflow-y-auto custom-scrollbar pr-1 space-y-1.5">
               <button
                 v-for="src in selectedDaySummary.sources"
-                :key="src.name"
+                :key="src.key"
                 type="button"
                 @click="currentRecording = src.firstClip"
                 class="w-full text-left px-3 py-2 rounded-xl border transition-colors flex items-center justify-between gap-2 cursor-pointer"
-                :class="currentRecording?.transmision?.nombre === src.name || (!currentRecording?.transmision?.nombre && src.name === 'Transmisión Web' && currentRecording)
+                :class="currentRecording && resolveRecordingTrack(currentRecording).key === src.key
                   ? 'bg-zinc-800/80 border-white/15 text-white'
                   : 'bg-zinc-950/40 border-white/5 text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'"
               >
-                <span class="text-xs font-medium truncate">{{ src.name }}</span>
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="text-xs font-medium truncate">{{ src.name }}</span>
+                  <span
+                    v-if="src.deleted"
+                    class="shrink-0 text-[9px] font-bold uppercase px-1 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                  >
+                    Elim.
+                  </span>
+                </div>
                 <span class="text-[10px] font-mono text-zinc-500 shrink-0">{{ src.count }}</span>
               </button>
             </div>
@@ -164,7 +172,7 @@
             <div>
               <h4 class="text-white font-bold drop-shadow-md flex items-center gap-2">
                 <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
-                {{ currentRecording.transmision?.nombre || 'Transmisión Web' }}
+                {{ resolveRecordingTrack(currentRecording).label }}
               </h4>
               <p class="text-teal-400 text-xs font-mono drop-shadow-md">{{ new Date(currentRecording.creado_en).toLocaleString() }}</p>
             </div>
@@ -243,8 +251,8 @@
               :title="`Saltar a ${formatTime(det.segundo_offset || 0)} (${translateLabel(det.clase)} · ${Math.round(det.confianza * 100)}%)`"
             >
               <img
-                v-if="det.snapshot_ruta"
-                :src="getSnapshotUrl(det.snapshot_ruta)"
+                v-if="det.tiene_imagen || det.snapshot_ruta"
+                :src="getSnapshotUrl(det)"
                 alt="Detección"
                 class="w-9 h-6 rounded object-cover border border-white/10 bg-black"
               />
@@ -287,16 +295,24 @@
               </div>
             </div>
 
-            <!-- Pistas (Tracks) por Cámara -->
+            <!-- Pistas (Tracks) por Cámara (agrupadas por trackKey único para evitar sobreposiciones) -->
             <div v-if="selectedDate && groupedRecordings[selectedDate]" class="relative z-10 flex flex-col gap-1 px-2">
               <div 
-                v-for="(recordings, camName) in groupedRecordings[selectedDate]" 
-                :key="'track-'+camName"
+                v-for="(track, trackKey) in groupedRecordings[selectedDate]" 
+                :key="'track-' + trackKey"
                 class="flex h-12 items-center w-full"
               >
                 <!-- Etiqueta de la Cámara -->
-                <div class="w-[110px] shrink-0 truncate text-xs font-bold text-zinc-400 pr-2 border-r border-white/10" :title="camName">
-                  {{ camName }}
+                <div
+                  class="w-[110px] shrink-0 pr-2 border-r border-white/10 flex flex-col justify-center leading-tight"
+                  :title="track.label"
+                >
+                  <span class="truncate text-xs font-bold" :class="track.deleted ? 'text-amber-300/80' : 'text-zinc-400'">
+                    {{ track.baseName }}
+                  </span>
+                  <span v-if="track.deleted" class="text-[9px] font-semibold uppercase tracking-wide text-amber-400/70">
+                    Eliminada
+                  </span>
                 </div>
                 
                 <!-- Pista de 24 horas real -->
@@ -306,21 +322,21 @@
                   
                   <!-- Bloques de Grabación -->
                   <div 
-                    v-for="g in recordings" 
+                    v-for="g in track.recordings" 
                     :key="g.id"
                     @click="currentRecording = g"
                     class="absolute inset-y-3 rounded-sm cursor-pointer transition-all duration-200 border shadow-sm"
                     :class="currentRecording?.id === g.id ? 'bg-teal-500 border-teal-300 z-20 shadow-[0_0_12px_rgba(20,184,166,0.8)] scale-y-125' : 'bg-rose-500/80 border-rose-400/50 hover:bg-rose-400 z-10 hover:z-20 hover:scale-y-110'"
                     :style="{ left: getLeftPercent(g) + '%', width: getWidthPercent(g) + '%' }"
-                    :title="`${new Date(g.creado_en).toLocaleTimeString()} (${formatTime(g.duracion_segundos || 900)})`"
+                    :title="`${track.label} · ${new Date(g.creado_en).toLocaleTimeString()} (${formatTime(g.duracion_segundos || 900)})`"
                   ></div>
 
                   <!-- Marcadores de Detecciones IA sobre la pista -->
                   <button
-                    v-for="det in getDetectionsForTrack(camName)"
+                    v-for="det in getDetectionsForTrack(track)"
                     :key="'det-mark-' + det.id"
                     type="button"
-                    @click.stop="selectDetectionFromTimeline(det, recordings)"
+                    @click.stop="selectDetectionFromTimeline(det, track.recordings)"
                     class="absolute top-1 bottom-1 w-1.5 -translate-x-1/2 rounded-full z-30 cursor-pointer transition-transform hover:scale-x-150 shadow"
                     :class="getCategoryMarkerClass(det.categoria)"
                     :style="{ left: getDetectionLeftPercent(det) + '%' }"
@@ -356,15 +372,17 @@
 
 <script setup>
 import { ref, computed, onMounted, watch, nextTick } from 'vue'
+import { useRoute } from 'vue-router'
 import { http } from '../api/http'
 import { useAuthStore } from '../stores/auth.store'
 
+const route = useRoute()
 const authStore = useAuthStore()
 const grabaciones = ref([])
 const loading = ref(true)
 const error = ref('')
 
-const groupedRecordings = ref({}) // { 'YYYY-MM-DD': { 'CameraName': [Recordings] } }
+const groupedRecordings = ref({}) // { 'YYYY-MM-DD': { [trackKey]: { key, baseName, label, deleted, transmisionId, recordings } } }
 const selectedDate = ref(null)
 const currentRecording = ref(null)
 const videoPlayer = ref(null)
@@ -430,12 +448,64 @@ const filteredClipDetections = computed(() => {
   return clipDetections.value.filter((d) => d.categoria === selectedCategory.value)
 })
 
-const getDetectionsForTrack = (camName) => {
+/**
+ * Resuelve la pista única de una grabación evitando mezclar cámaras eliminadas o nombres repetidos.
+ * - Cámaras activas o soft-deleted: agrupadas por `cam_<transmision_id>`.
+ * - Grabaciones huérfanas antiguas (transmision_id === null): rescatadas por ID desde `nombre_archivo`.
+ * - Grabaciones de webcam: agrupadas por `web_user_<user_id>`.
+ */
+const resolveRecordingTrack = (g) => {
+  if (!g) {
+    return { key: 'unknown', baseName: 'Transmisión Web', label: 'Transmisión Web', deleted: false, transmisionId: null }
+  }
+
+  if (g.transmision_id && g.transmision) {
+    const isDeleted = Number(g.transmision.eliminada) === 1
+    const baseName = g.transmision.nombre || g.camara_nombre || `Cámara #${g.transmision_id}`
+    return {
+      key: `cam_${g.transmision_id}`,
+      baseName,
+      label: isDeleted ? `${baseName} (Eliminada)` : baseName,
+      deleted: isDeleted,
+      transmisionId: Number(g.transmision_id),
+    }
+  }
+
+  // Rescate de grabaciones ya huérfanas antes del soft-delete: rec__rtsp-14__14__1__20261204_150000.mp4
+  const parts = String(g.nombre_archivo || '').split('__')
+  const legacyTid = parts.length >= 5 && parts[2] !== 'NA' && /^\d+$/.test(parts[2])
+    ? Number(parts[2])
+    : (g.transmision_id ? Number(g.transmision_id) : null)
+
+  if (legacyTid) {
+    const baseName = g.camara_nombre || `Cámara #${legacyTid}`
+    return {
+      key: `orphan_cam_${legacyTid}`,
+      baseName,
+      label: `${baseName} (Eliminada)`,
+      deleted: true,
+      transmisionId: legacyTid,
+    }
+  }
+
+  const baseName = g.camara_nombre || 'Transmisión Web'
+  return {
+    key: `web_user_${g.user_id || 0}`,
+    baseName,
+    label: baseName,
+    deleted: false,
+    transmisionId: null,
+  }
+}
+
+const getDetectionsForTrack = (track) => {
   return dayDetections.value.filter((d) => {
-    const detCamName = d.transmision_nombre || 'Transmisión Web'
-    if (detCamName !== camName) return false
     if (selectedCategory.value !== 'all' && d.categoria !== selectedCategory.value) return false
-    return true
+    if (track.transmisionId != null && d.transmision_id != null) {
+      return Number(d.transmision_id) === Number(track.transmisionId)
+    }
+    const detCamName = d.transmision_nombre || 'Transmisión Web'
+    return detCamName === track.baseName
   })
 }
 
@@ -446,9 +516,10 @@ const getDetectionLeftPercent = (det) => {
   return (secondsFromMidnight / totalSecondsInDay) * 100
 }
 
-const getSnapshotUrl = (relPath) => {
+const getSnapshotUrl = (det) => {
+  if (!det || !det.id) return ''
   const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3000'
-  return `${backendUrl}/videos/${relPath}`
+  return `${backendUrl}/api/detecciones/imagen/${det.id}?token=${authStore.token}`
 }
 
 const formatOffsetClock = (sec) => {
@@ -547,9 +618,9 @@ const calendarDays = computed(() => {
   const days = []
   for (let d = 1; d <= daysInMonth; d++) {
     const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
-    const cams = groupedRecordings.value[dateStr]
-    const sourcesCount = cams ? Object.keys(cams).length : 0
-    const clipsCount = cams ? Object.values(cams).reduce((acc, list) => acc + list.length, 0) : 0
+    const tracks = groupedRecordings.value[dateStr]
+    const sourcesCount = tracks ? Object.keys(tracks).length : 0
+    const clipsCount = tracks ? Object.values(tracks).reduce((acc, t) => acc + t.recordings.length, 0) : 0
 
     days.push({
       dayNumber: d,
@@ -574,14 +645,16 @@ const latestDate = computed(() => {
 
 const selectedDaySummary = computed(() => {
   if (!selectedDate.value || !groupedRecordings.value[selectedDate.value]) return null
-  const cams = groupedRecordings.value[selectedDate.value]
+  const tracks = groupedRecordings.value[selectedDate.value]
   let totalClips = 0
-  const sources = Object.entries(cams).map(([name, list]) => {
-    totalClips += list.length
+  const sources = Object.values(tracks).map((track) => {
+    totalClips += track.recordings.length
     return {
-      name,
-      count: list.length,
-      firstClip: list[0]
+      key: track.key,
+      name: track.baseName,
+      deleted: track.deleted,
+      count: track.recordings.length,
+      firstClip: track.recordings[0],
     }
   })
   return { sources, totalClips }
@@ -677,6 +750,20 @@ onMounted(async () => {
     const res = await http.get('/grabaciones')
     grabaciones.value = res.data
     processRecordings()
+
+    // Soporte de enlace directo desde Galería (/grabaciones?grabacionId=X&t=Y)
+    const targetGrabId = Number(route.query.grabacionId)
+    if (targetGrabId) {
+      const targetRec = grabaciones.value.find((g) => Number(g.id) === targetGrabId)
+      if (targetRec) {
+        const d = new Date(targetRec.creado_en)
+        const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+        selectDate(dateStr, true)
+        const seekSec = Math.max(0, Number(route.query.t) || 0)
+        if (seekSec > 0) pendingSeekSeconds.value = seekSec
+        currentRecording.value = targetRec
+      }
+    }
   } catch (err) {
     error.value = 'No se pudieron cargar las grabaciones'
   } finally {
@@ -684,7 +771,7 @@ onMounted(async () => {
   }
 })
 
-// Agrupar por Fecha y luego por Cámara
+// Agrupar por Fecha y luego por trackKey único (sin mezclar cámaras eliminadas ni nombres repetidos)
 const processRecordings = () => {
   const groups = {}
   
@@ -694,12 +781,17 @@ const processRecordings = () => {
   sortedGrabs.forEach(g => {
     const d = new Date(g.creado_en)
     const dateStr = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`
-    const camName = g.transmision?.nombre || 'Transmisión Web'
+    const trackInfo = resolveRecordingTrack(g)
     
     if (!groups[dateStr]) groups[dateStr] = {}
-    if (!groups[dateStr][camName]) groups[dateStr][camName] = []
+    if (!groups[dateStr][trackInfo.key]) {
+      groups[dateStr][trackInfo.key] = {
+        ...trackInfo,
+        recordings: [],
+      }
+    }
     
-    groups[dateStr][camName].push(g)
+    groups[dateStr][trackInfo.key].recordings.push(g)
   })
   
   groupedRecordings.value = groups
@@ -725,12 +817,12 @@ const selectDate = (dateStr, syncCalendar = false) => {
     calendarMonth.value = month - 1
   }
   
-  // Auto-seleccionar el primer video de la primera cámara en ese día
-  const cams = groupedRecordings.value[dateStr]
-  if (cams) {
-    const firstCam = Object.keys(cams)[0]
-    if (firstCam && cams[firstCam].length > 0) {
-      currentRecording.value = cams[firstCam][0]
+  // Auto-seleccionar el primer video de la primera pista en ese día
+  const tracks = groupedRecordings.value[dateStr]
+  if (tracks) {
+    const firstTrack = Object.values(tracks)[0]
+    if (firstTrack && firstTrack.recordings.length > 0) {
+      currentRecording.value = firstTrack.recordings[0]
     }
   }
 }
