@@ -35,6 +35,10 @@
                 <span class="px-1.5 py-0.5 text-[9px] font-semibold rounded bg-zinc-800/90 text-zinc-300 border border-white/10" title="Calidad de video y grabación configurada">
                   {{ cam.videoConfig?.resolution === 0 ? 'Nativa' : `${cam.videoConfig?.resolution || 1080}p` }} · {{ cam.videoConfig?.fps || 20 }}fps
                 </span>
+                <span v-if="cam.aiConfig?.enabled" class="px-1.5 py-0.5 text-[9px] font-bold uppercase rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" title="Detección YOLO activa en Gateway">IA</span>
+                <span v-if="aiAlerts[cam.id]" class="px-1.5 py-0.5 text-[9px] font-black uppercase rounded bg-cyan-500/25 text-cyan-200 border border-cyan-400/40 animate-pulse">
+                  {{ aiAlerts[cam.id].text }}
+                </span>
                 <span v-if="motionAlerts[cam.id]" class="px-1.5 py-0.5 text-[9px] font-black uppercase rounded bg-rose-500/25 text-rose-300 border border-rose-500/40 animate-pulse">MOVIMIENTO</span>
               </div>
               <p class="text-[10px] text-zinc-500 font-mono mt-0.5 truncate">
@@ -55,7 +59,7 @@
                   type="button"
                   @click="openQualityModal(cam)"
                   class="w-6 h-6 flex items-center justify-center bg-zinc-800/80 text-zinc-300 hover:bg-teal-500/20 hover:text-teal-300 rounded transition-colors border border-white/10 cursor-pointer"
-                  title="Configurar Calidad de Video"
+                  title="Configurar Calidad e IA (YOLO)"
                 >
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
                 </button>
@@ -549,7 +553,7 @@
         </div>
       </div>
 
-      <!-- Modal de Configuración de Calidad de Video -->
+      <!-- Modal de Configuración de Calidad e IA (YOLO) -->
       <div
         v-if="qualityModalCam"
         class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
@@ -558,92 +562,173 @@
         <div class="bg-zinc-900 border border-white/10 rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4">
           <div class="flex items-start justify-between gap-3">
             <div>
-              <h3 class="text-base font-bold text-white">Calidad de Video · {{ qualityModalCam.name }}</h3>
-              <p class="text-[11px] text-zinc-400 mt-0.5">Ajusta resolución, FPS, bitrate y compresión x264 para live y grabación.</p>
+              <h3 class="text-base font-bold text-white">Configuración · {{ qualityModalCam.name }}</h3>
+              <p class="text-[11px] text-zinc-400 mt-0.5">Ajusta calidad de video y detección de objetos YOLO en el gateway.</p>
             </div>
             <button type="button" @click="closeQualityModal" class="text-zinc-400 hover:text-white text-xl leading-none px-1 cursor-pointer">&times;</button>
           </div>
 
-          <!-- Perfiles rápidos -->
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+          <!-- Pestañas Calidad / IA -->
+          <div class="grid grid-cols-2 gap-1.5 bg-zinc-950 p-1 rounded-xl border border-white/5">
             <button
-              v-for="preset in qualityModalPresets"
-              :key="preset.key"
               type="button"
-              @click="applyQualityModalPreset(preset.key)"
-              class="px-2 py-2 rounded-xl text-[11px] font-semibold border transition cursor-pointer text-center"
-              :class="selectedQualityModalPreset === preset.key
-                ? 'bg-teal-500/20 text-teal-300 border-teal-500/40'
-                : 'bg-zinc-950 text-zinc-400 border-zinc-800 hover:text-zinc-200 hover:border-zinc-700'"
+              @click="settingsModalTab = 'quality'"
+              class="py-1.5 rounded-lg text-xs font-bold transition cursor-pointer"
+              :class="settingsModalTab === 'quality' ? 'bg-teal-500/20 text-teal-300 border border-teal-500/30' : 'text-zinc-400 hover:text-white'"
+            >Calidad de Video</button>
+            <button
+              type="button"
+              @click="settingsModalTab = 'ai'"
+              class="py-1.5 rounded-lg text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1.5"
+              :class="settingsModalTab === 'ai' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'text-zinc-400 hover:text-white'"
             >
-              {{ preset.label }}
+              <span>Detección IA</span>
+              <span v-if="aiForm.ia_habilitada" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
             </button>
           </div>
 
-          <!-- Parámetros detallados -->
-          <div class="grid grid-cols-2 gap-3 bg-zinc-950/60 border border-white/5 rounded-xl p-3.5">
-            <div>
-              <label class="block text-[11px] text-zinc-400 mb-1">Resolución</label>
-              <select
-                v-model.number="qualityForm.video_resolucion"
-                @change="selectedQualityModalPreset = 'custom'"
-                class="w-full px-2.5 py-1.5 bg-zinc-900 border border-zinc-700 rounded-lg text-xs text-zinc-100 focus:border-teal-500 focus:outline-none"
+          <!-- TAB 1: CALIDAD DE VIDEO -->
+          <div v-if="settingsModalTab === 'quality'" class="space-y-4">
+            <!-- Perfiles rápidos -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              <button
+                v-for="preset in qualityModalPresets"
+                :key="preset.key"
+                type="button"
+                @click="applyQualityModalPreset(preset.key)"
+                class="px-2 py-2 rounded-xl text-[11px] font-semibold border transition cursor-pointer text-center"
+                :class="selectedQualityModalPreset === preset.key
+                  ? 'bg-teal-500/20 text-teal-300 border-teal-500/40'
+                  : 'bg-zinc-950 text-zinc-400 border-zinc-800 hover:text-zinc-200 hover:border-zinc-700'"
               >
-                <option :value="480">480p (SD)</option>
-                <option :value="720">720p (HD)</option>
-                <option :value="1080">1080p (Full HD)</option>
-                <option :value="1440">1440p (2K)</option>
-                <option :value="0">Nativa (Original)</option>
-              </select>
+                {{ preset.label }}
+              </button>
             </div>
-            <div>
-              <label class="block text-[11px] text-zinc-400 mb-1">Preset x264</label>
-              <select
-                v-model="qualityForm.video_preset"
-                @change="selectedQualityModalPreset = 'custom'"
-                class="w-full px-2.5 py-1.5 bg-zinc-900 border border-zinc-700 rounded-lg text-xs text-zinc-100 focus:border-teal-500 focus:outline-none"
-              >
-                <option value="ultrafast">ultrafast (menor CPU)</option>
-                <option value="superfast">superfast</option>
-                <option value="veryfast">veryfast (recomendado)</option>
-              </select>
-            </div>
-            <div class="col-span-2">
-              <div class="flex justify-between text-[11px] text-zinc-400 mb-1">
-                <span>Cuadros por segundo (FPS)</span>
-                <span class="font-mono text-teal-300 font-semibold">{{ qualityForm.video_fps }} fps</span>
+
+            <!-- Parámetros detallados -->
+            <div class="grid grid-cols-2 gap-3 bg-zinc-950/60 border border-white/5 rounded-xl p-3.5">
+              <div>
+                <label class="block text-[11px] text-zinc-400 mb-1">Resolución</label>
+                <select
+                  v-model.number="qualityForm.video_resolucion"
+                  @change="selectedQualityModalPreset = 'custom'"
+                  class="w-full px-2.5 py-1.5 bg-zinc-900 border border-zinc-700 rounded-lg text-xs text-zinc-100 focus:border-teal-500 focus:outline-none"
+                >
+                  <option :value="480">480p (SD)</option>
+                  <option :value="720">720p (HD)</option>
+                  <option :value="1080">1080p (Full HD)</option>
+                  <option :value="1440">1440p (2K)</option>
+                  <option :value="0">Nativa (Original)</option>
+                </select>
               </div>
-              <input
-                v-model.number="qualityForm.video_fps"
-                @input="selectedQualityModalPreset = 'custom'"
-                type="range"
-                min="10"
-                max="30"
-                step="5"
-                class="w-full accent-teal-500"
-              />
-            </div>
-            <div class="col-span-2">
-              <div class="flex justify-between text-[11px] text-zinc-400 mb-1">
-                <span>Bitrate de Video (CBR/VBR máx.)</span>
-                <span class="font-mono text-teal-300 font-semibold">{{ qualityForm.video_bitrate_kbps }} kbps</span>
+              <div>
+                <label class="block text-[11px] text-zinc-400 mb-1">Preset x264</label>
+                <select
+                  v-model="qualityForm.video_preset"
+                  @change="selectedQualityModalPreset = 'custom'"
+                  class="w-full px-2.5 py-1.5 bg-zinc-900 border border-zinc-700 rounded-lg text-xs text-zinc-100 focus:border-teal-500 focus:outline-none"
+                >
+                  <option value="ultrafast">ultrafast (menor CPU)</option>
+                  <option value="superfast">superfast</option>
+                  <option value="veryfast">veryfast (recomendado)</option>
+                </select>
               </div>
-              <input
-                v-model.number="qualityForm.video_bitrate_kbps"
-                @input="selectedQualityModalPreset = 'custom'"
-                type="range"
-                min="800"
-                max="6000"
-                step="100"
-                class="w-full accent-teal-500"
-              />
+              <div class="col-span-2">
+                <div class="flex justify-between text-[11px] text-zinc-400 mb-1">
+                  <span>Cuadros por segundo (FPS)</span>
+                  <span class="font-mono text-teal-300 font-semibold">{{ qualityForm.video_fps }} fps</span>
+                </div>
+                <input
+                  v-model.number="qualityForm.video_fps"
+                  @input="selectedQualityModalPreset = 'custom'"
+                  type="range"
+                  min="10"
+                  max="30"
+                  step="5"
+                  class="w-full accent-teal-500"
+                />
+              </div>
+              <div class="col-span-2">
+                <div class="flex justify-between text-[11px] text-zinc-400 mb-1">
+                  <span>Bitrate de Video (máx.)</span>
+                  <span class="font-mono text-teal-300 font-semibold">{{ qualityForm.video_bitrate_kbps }} kbps</span>
+                </div>
+                <input
+                  v-model.number="qualityForm.video_bitrate_kbps"
+                  @input="selectedQualityModalPreset = 'custom'"
+                  type="range"
+                  min="800"
+                  max="6000"
+                  step="100"
+                  class="w-full accent-teal-500"
+                />
+              </div>
+            </div>
+
+            <!-- Estimación de almacenamiento -->
+            <div class="flex items-center justify-between text-[11px] bg-zinc-950/70 border border-white/5 rounded-xl px-3 py-2 text-zinc-300">
+              <span>Almacenamiento estimado:</span>
+              <span class="font-mono text-teal-300 font-semibold">~{{ estimatedModalMbPer15Min }} MB / 15m · ~{{ estimatedModalGbPer24h }} GB / 24h</span>
             </div>
           </div>
 
-          <!-- Estimación de almacenamiento y aviso de reinicio -->
-          <div class="flex items-center justify-between text-[11px] bg-zinc-950/70 border border-white/5 rounded-xl px-3 py-2 text-zinc-300">
-            <span>Almacenamiento estimado:</span>
-            <span class="font-mono text-teal-300 font-semibold">~{{ estimatedModalMbPer15Min }} MB / 15m · ~{{ estimatedModalGbPer24h }} GB / 24h</span>
+          <!-- TAB 2: DETECCIÓN IA (YOLO11n) -->
+          <div v-else class="space-y-3.5">
+            <label class="flex items-center justify-between bg-zinc-950/70 border border-white/5 rounded-xl px-3.5 py-2.5 cursor-pointer">
+              <div>
+                <span class="text-xs font-bold text-zinc-100 block">Activar Detección YOLO11n</span>
+                <span class="text-[10px] text-zinc-400">Analiza frames en el gateway local y marca eventos en el DVR</span>
+              </div>
+              <input v-model="aiForm.ia_habilitada" type="checkbox" class="w-4 h-4 accent-emerald-500 cursor-pointer" />
+            </label>
+
+            <div class="bg-zinc-950/60 border border-white/5 rounded-xl p-3.5 space-y-3" :class="!aiForm.ia_habilitada ? 'opacity-50 pointer-events-none' : ''">
+              <div>
+                <span class="block text-[11px] text-zinc-400 mb-2">Objetos a detectar</span>
+                <div class="flex flex-wrap gap-1.5">
+                  <button
+                    v-for="opt in aiClassOptions"
+                    :key="opt.value"
+                    type="button"
+                    @click="toggleAiClass(opt.value)"
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer"
+                    :class="aiForm.selectedClasses.includes(opt.value)
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                      : 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-zinc-200'"
+                  >{{ opt.label }}</button>
+                </div>
+              </div>
+
+              <div>
+                <div class="flex justify-between text-[11px] text-zinc-400 mb-1">
+                  <span>Confianza mínima</span>
+                  <span class="font-mono text-emerald-300 font-semibold">{{ Math.round(aiForm.ia_confianza_min * 100) }}%</span>
+                </div>
+                <input
+                  v-model.number="aiForm.ia_confianza_min"
+                  type="range"
+                  min="0.25"
+                  max="0.95"
+                  step="0.05"
+                  class="w-full accent-emerald-500"
+                />
+              </div>
+
+              <div>
+                <div class="flex justify-between text-[11px] text-zinc-400 mb-1">
+                  <span>Frecuencia de análisis</span>
+                  <span class="font-mono text-emerald-300 font-semibold">{{ aiForm.ia_fps }} fps</span>
+                </div>
+                <input
+                  v-model.number="aiForm.ia_fps"
+                  type="range"
+                  min="1"
+                  max="3"
+                  step="1"
+                  class="w-full accent-emerald-500"
+                />
+              </div>
+            </div>
           </div>
 
           <p v-if="qualityModalCam.isLive" class="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2">
@@ -885,6 +970,19 @@ onMounted(async () => {
     setTimeout(() => {
       motionAlerts.value[cameraId] = false
     }, 8000)
+  })
+
+  socket.on('camera-ai-detection', ({ cameraId, cameraName, label, confidence, count }) => {
+    const labelEs = translateAiLabel(label)
+    const pct = Math.round((Number(confidence) || 0) * 100)
+    const text = `${labelEs}${count > 1 ? ` ×${count}` : ''} ${pct}%`
+    aiAlerts.value[cameraId] = { text, ts: Date.now() }
+    showOnvifToast(`IA (${cameraName || cameraId}): ${text}`)
+    setTimeout(() => {
+      if (aiAlerts.value[cameraId] && Date.now() - aiAlerts.value[cameraId].ts >= 9500) {
+        delete aiAlerts.value[cameraId]
+      }
+    }, 10000)
   })
 })
 
@@ -1300,17 +1398,55 @@ async function confirmRebootCamera() {
   }
 }
 
-// --- Configuración dinámica de calidad de video ---
+// --- Configuración dinámica de calidad de video e IA (YOLO) ---
 const qualityModalCam = ref(null)
+const settingsModalTab = ref('quality')
 const savingQuality = ref(false)
 const qualityModalError = ref('')
 const selectedQualityModalPreset = ref('custom')
+const aiAlerts = ref({})
+
 const qualityForm = ref({
   video_resolucion: 1080,
   video_fps: 20,
   video_bitrate_kbps: 2500,
   video_preset: 'veryfast',
 })
+
+const aiForm = ref({
+  ia_habilitada: false,
+  selectedClasses: ['person', 'dog', 'cat', 'car'],
+  ia_confianza_min: 0.5,
+  ia_fps: 1,
+})
+
+const aiClassOptions = [
+  { value: 'person', label: 'Persona' },
+  { value: 'dog', label: 'Perro' },
+  { value: 'cat', label: 'Gato' },
+  { value: 'bird', label: 'Ave' },
+  { value: 'car', label: 'Auto' },
+  { value: 'motorcycle', label: 'Moto' },
+  { value: 'truck', label: 'Camión' },
+  { value: 'bicycle', label: 'Bicicleta' },
+  { value: 'backpack', label: 'Mochila' },
+]
+
+function translateAiLabel(label) {
+  const found = aiClassOptions.find((o) => o.value === label)
+  return found ? found.label : (label || 'Objeto')
+}
+
+function toggleAiClass(cls) {
+  const list = aiForm.value.selectedClasses
+  if (list.includes(cls)) {
+    if (list.length > 1) {
+      aiForm.value.selectedClasses = list.filter((c) => c !== cls)
+    }
+  } else {
+    aiForm.value.selectedClasses = [...list, cls]
+  }
+}
 
 const qualityModalPresets = [
   { key: 'eco', label: 'Eco 720p', resolution: 720, fps: 15, bitrate: 1500, preset: 'superfast' },
@@ -1338,13 +1474,26 @@ function openQualityModal(cam) {
     bitrateKbps: 2500,
     preset: 'veryfast',
   }
+  const ai = cam.aiConfig || {
+    enabled: false,
+    classes: ['person', 'dog', 'cat', 'car'],
+    minConfidence: 0.5,
+    fps: 1,
+  }
   qualityModalCam.value = cam
+  settingsModalTab.value = 'quality'
   qualityModalError.value = ''
   qualityForm.value = {
     video_resolucion: Number(cfg.resolution ?? 1080),
     video_fps: Number(cfg.fps ?? 20),
     video_bitrate_kbps: Number(cfg.bitrateKbps ?? 2500),
     video_preset: cfg.preset || 'veryfast',
+  }
+  aiForm.value = {
+    ia_habilitada: Boolean(ai.enabled),
+    selectedClasses: Array.isArray(ai.classes) && ai.classes.length > 0 ? [...ai.classes] : ['person', 'dog', 'cat', 'car'],
+    ia_confianza_min: Number(ai.minConfidence ?? 0.5),
+    ia_fps: Number(ai.fps ?? 1),
   }
   selectedQualityModalPreset.value = detectPresetKey(cfg)
 }
@@ -1382,21 +1531,36 @@ async function saveQualityConfig() {
   qualityModalError.value = ''
 
   try {
-    const payload = {
+    const qualityPayload = {
       video_resolucion: Number(qualityForm.value.video_resolucion),
       video_fps: Number(qualityForm.value.video_fps),
       video_bitrate_kbps: Number(qualityForm.value.video_bitrate_kbps),
       video_preset: qualityForm.value.video_preset,
     }
-    await http.patch(`/transmisiones/${cam.id}/calidad`, payload)
-
-    const updatedConfig = {
-      resolution: payload.video_resolucion,
-      fps: payload.video_fps,
-      bitrateKbps: payload.video_bitrate_kbps,
-      preset: payload.video_preset,
+    const aiPayload = {
+      ia_habilitada: aiForm.value.ia_habilitada ? 1 : 0,
+      ia_clases: aiForm.value.selectedClasses.join(','),
+      ia_confianza_min: Number(aiForm.value.ia_confianza_min),
+      ia_fps: Number(aiForm.value.ia_fps),
     }
-    cam.videoConfig = updatedConfig
+
+    await Promise.all([
+      http.patch(`/transmisiones/${cam.id}/calidad`, qualityPayload),
+      http.patch(`/transmisiones/${cam.id}/ia`, aiPayload),
+    ])
+
+    cam.videoConfig = {
+      resolution: qualityPayload.video_resolucion,
+      fps: qualityPayload.video_fps,
+      bitrateKbps: qualityPayload.video_bitrate_kbps,
+      preset: qualityPayload.video_preset,
+    }
+    cam.aiConfig = {
+      enabled: aiForm.value.ia_habilitada,
+      classes: [...aiForm.value.selectedClasses],
+      minConfidence: aiPayload.ia_confianza_min,
+      fps: aiPayload.ia_fps,
+    }
 
     if (socket && socket.connected) {
       await new Promise((resolve) => {
@@ -1404,10 +1568,10 @@ async function saveQualityConfig() {
       })
     }
 
-    showOnvifToast(`Calidad actualizada en "${cam.name}"`)
+    showOnvifToast(`Configuración actualizada en "${cam.name}"`)
     qualityModalCam.value = null
   } catch (err) {
-    qualityModalError.value = err.response?.data?.message || 'Error al guardar la calidad de video'
+    qualityModalError.value = err.response?.data?.message || 'Error al guardar la configuración'
   } finally {
     savingQuality.value = false
   }

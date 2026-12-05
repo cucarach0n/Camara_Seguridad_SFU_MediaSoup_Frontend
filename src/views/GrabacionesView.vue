@@ -182,9 +182,9 @@
           </div>
         </div>
 
-        <!-- Información Inferior del video -->
-        <div class="mt-4 mb-2 shrink-0 flex flex-col sm:flex-row sm:items-center justify-between px-2 gap-4">
-          <div class="flex items-center gap-4">
+        <!-- Información Inferior del video + Filtros IA -->
+        <div class="mt-3 mb-2 shrink-0 flex flex-wrap items-center justify-between px-2 gap-3">
+          <div class="flex items-center gap-4 flex-wrap">
             <span v-if="currentRecording" class="text-sm font-medium text-zinc-300">
               Tamaño: <span class="text-white font-mono">{{ formatBytes(currentRecording.tamanio_bytes) }}</span>
             </span>
@@ -194,6 +194,24 @@
             <span v-if="!currentRecording && selectedDate" class="text-sm text-zinc-500">
               Se seleccionó el día {{ formatDate(selectedDate) }}
             </span>
+          </div>
+
+          <!-- Filtros de Detección IA -->
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button
+              v-for="cat in categoryFilters"
+              :key="cat.value"
+              type="button"
+              @click="selectedCategory = cat.value"
+              class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer flex items-center gap-1.5"
+              :class="selectedCategory === cat.value
+                ? cat.activeClass
+                : 'bg-zinc-950/70 text-zinc-400 border-white/5 hover:text-zinc-200'"
+            >
+              <span v-if="cat.dotClass" class="w-1.5 h-1.5 rounded-full" :class="cat.dotClass"></span>
+              <span>{{ cat.label }}</span>
+              <span v-if="dayCategoryCounts[cat.value] > 0" class="font-mono text-[10px] opacity-80">{{ dayCategoryCounts[cat.value] }}</span>
+            </button>
           </div>
           
           <div class="flex items-center gap-3">
@@ -208,6 +226,37 @@
               title="Ajustar zoom de la línea de tiempo"
             >
             <span class="text-xs text-zinc-500 font-mono font-bold w-8 text-right">{{ zoomLevel }}x</span>
+          </div>
+        </div>
+
+        <!-- Tira de Eventos IA del Clip Actual (salto al segundo exacto) -->
+        <div v-if="currentRecording && filteredClipDetections.length > 0" class="mb-2.5 px-2 shrink-0">
+          <div class="flex items-center gap-2 overflow-x-auto custom-scrollbar pb-1.5">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 shrink-0">Eventos IA ({{ filteredClipDetections.length }}):</span>
+            <button
+              v-for="det in filteredClipDetections"
+              :key="det.id"
+              type="button"
+              @click="jumpToDetection(det)"
+              class="shrink-0 flex items-center gap-2 bg-zinc-950/90 hover:bg-zinc-800 border rounded-xl px-2 py-1 transition cursor-pointer"
+              :class="activeDetectionId === det.id ? 'border-teal-400 ring-1 ring-teal-400/50' : 'border-white/10'"
+              :title="`Saltar a ${formatTime(det.segundo_offset || 0)} (${translateLabel(det.clase)} · ${Math.round(det.confianza * 100)}%)`"
+            >
+              <img
+                v-if="det.snapshot_ruta"
+                :src="getSnapshotUrl(det.snapshot_ruta)"
+                alt="Detección"
+                class="w-9 h-6 rounded object-cover border border-white/10 bg-black"
+              />
+              <div class="text-left leading-tight">
+                <div class="flex items-center gap-1">
+                  <span class="w-1.5 h-1.5 rounded-full" :class="getCategoryDotClass(det.categoria)"></span>
+                  <span class="text-[11px] font-bold text-zinc-100">{{ translateLabel(det.clase) }}</span>
+                  <span class="text-[10px] font-mono text-zinc-400">{{ Math.round(det.confianza * 100) }}%</span>
+                </div>
+                <div class="text-[10px] font-mono text-teal-400">{{ formatOffsetClock(det.segundo_offset) }} · {{ new Date(det.detectado_en).toLocaleTimeString() }}</div>
+              </div>
+            </button>
           </div>
         </div>
 
@@ -265,6 +314,18 @@
                     :style="{ left: getLeftPercent(g) + '%', width: getWidthPercent(g) + '%' }"
                     :title="`${new Date(g.creado_en).toLocaleTimeString()} (${formatTime(g.duracion_segundos || 900)})`"
                   ></div>
+
+                  <!-- Marcadores de Detecciones IA sobre la pista -->
+                  <button
+                    v-for="det in getDetectionsForTrack(camName)"
+                    :key="'det-mark-' + det.id"
+                    type="button"
+                    @click.stop="selectDetectionFromTimeline(det, recordings)"
+                    class="absolute top-1 bottom-1 w-1.5 -translate-x-1/2 rounded-full z-30 cursor-pointer transition-transform hover:scale-x-150 shadow"
+                    :class="getCategoryMarkerClass(det.categoria)"
+                    :style="{ left: getDetectionLeftPercent(det) + '%' }"
+                    :title="`${translateLabel(det.clase)} (${Math.round(det.confianza * 100)}%) · ${new Date(det.detectado_en).toLocaleTimeString()}`"
+                  ></button>
                 </div>
               </div>
             </div>
@@ -309,6 +370,155 @@ const currentRecording = ref(null)
 const videoPlayer = ref(null)
 const zoomLevel = ref(1)
 const timelineContainer = ref(null)
+
+// Estado de detecciones IA (YOLO)
+const dayDetections = ref([])
+const clipDetections = ref([])
+const selectedCategory = ref('all')
+const activeDetectionId = ref(null)
+const pendingSeekSeconds = ref(null)
+
+const categoryFilters = [
+  { value: 'all', label: 'Todos', dotClass: '', activeClass: 'bg-zinc-800 text-white border-white/20' },
+  { value: 'persona', label: 'Personas', dotClass: 'bg-teal-400', activeClass: 'bg-teal-500/20 text-teal-300 border-teal-500/40' },
+  { value: 'animal', label: 'Animales', dotClass: 'bg-amber-400', activeClass: 'bg-amber-500/20 text-amber-300 border-amber-500/40' },
+  { value: 'vehiculo', label: 'Vehículos', dotClass: 'bg-purple-400', activeClass: 'bg-purple-500/20 text-purple-300 border-purple-500/40' },
+]
+
+const labelTranslations = {
+  person: 'Persona',
+  dog: 'Perro',
+  cat: 'Gato',
+  bird: 'Ave',
+  horse: 'Caballo',
+  cow: 'Vaca',
+  sheep: 'Oveja',
+  car: 'Auto',
+  motorcycle: 'Moto',
+  bus: 'Autobús',
+  truck: 'Camión',
+  bicycle: 'Bicicleta',
+  backpack: 'Mochila',
+}
+
+const translateLabel = (cls) => labelTranslations[cls] || cls || 'Objeto'
+
+const getCategoryDotClass = (cat) => {
+  if (cat === 'persona') return 'bg-teal-400'
+  if (cat === 'animal') return 'bg-amber-400'
+  if (cat === 'vehiculo') return 'bg-purple-400'
+  return 'bg-zinc-400'
+}
+
+const getCategoryMarkerClass = (cat) => {
+  if (cat === 'persona') return 'bg-teal-300 ring-1 ring-teal-950'
+  if (cat === 'animal') return 'bg-amber-400 ring-1 ring-amber-950'
+  if (cat === 'vehiculo') return 'bg-purple-400 ring-1 ring-purple-950'
+  return 'bg-zinc-300'
+}
+
+const dayCategoryCounts = computed(() => {
+  const counts = { all: dayDetections.value.length, persona: 0, animal: 0, vehiculo: 0 }
+  for (const d of dayDetections.value) {
+    if (counts[d.categoria] !== undefined) counts[d.categoria]++
+  }
+  return counts
+})
+
+const filteredClipDetections = computed(() => {
+  if (selectedCategory.value === 'all') return clipDetections.value
+  return clipDetections.value.filter((d) => d.categoria === selectedCategory.value)
+})
+
+const getDetectionsForTrack = (camName) => {
+  return dayDetections.value.filter((d) => {
+    const detCamName = d.transmision_nombre || 'Transmisión Web'
+    if (detCamName !== camName) return false
+    if (selectedCategory.value !== 'all' && d.categoria !== selectedCategory.value) return false
+    return true
+  })
+}
+
+const getDetectionLeftPercent = (det) => {
+  const date = new Date(det.detectado_en)
+  const totalSecondsInDay = 24 * 60 * 60
+  const secondsFromMidnight = date.getHours() * 3600 + date.getMinutes() * 60 + date.getSeconds()
+  return (secondsFromMidnight / totalSecondsInDay) * 100
+}
+
+const getSnapshotUrl = (relPath) => {
+  const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3000'
+  return `${backendUrl}/videos/${relPath}`
+}
+
+const formatOffsetClock = (sec) => {
+  const s = Math.max(0, Number(sec) || 0)
+  const m = Math.floor(s / 60)
+  const r = s % 60
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`
+}
+
+const fetchDayDetections = async (dateStr) => {
+  if (!dateStr) {
+    dayDetections.value = []
+    return
+  }
+  try {
+    const res = await http.get('/detecciones', { params: { fecha: dateStr } })
+    dayDetections.value = Array.isArray(res.data) ? res.data : []
+  } catch {
+    dayDetections.value = []
+  }
+}
+
+const fetchClipDetections = async (rec) => {
+  if (!rec?.id) {
+    clipDetections.value = []
+    return
+  }
+  try {
+    const res = await http.get(`/detecciones/grabacion/${rec.id}`)
+    clipDetections.value = Array.isArray(res.data) ? res.data : []
+  } catch {
+    clipDetections.value = []
+  }
+}
+
+const jumpToDetection = (det) => {
+  activeDetectionId.value = det.id
+  const offset = Math.max(0, Number(det.segundo_offset) || 0)
+  if (videoPlayer.value) {
+    try {
+      videoPlayer.value.currentTime = offset
+      videoPlayer.value.play().catch(() => {})
+    } catch {}
+  }
+}
+
+const selectDetectionFromTimeline = (det, trackRecordings) => {
+  activeDetectionId.value = det.id
+  let targetRec = det.grabacion_id ? trackRecordings.find((r) => r.id === det.grabacion_id) : null
+  if (!targetRec) {
+    const detTs = new Date(det.detectado_en).getTime()
+    targetRec = trackRecordings.find((r) => {
+      const start = new Date(r.creado_en).getTime()
+      const end = start + ((r.duracion_segundos || 900) + 2) * 1000
+      return detTs >= start && detTs <= end
+    })
+  }
+  if (!targetRec) return
+
+  const offset = det.segundo_offset != null
+    ? Math.max(0, Number(det.segundo_offset))
+    : Math.max(0, Math.floor((new Date(det.detectado_en).getTime() - new Date(targetRec.creado_en).getTime()) / 1000))
+
+  if (currentRecording.value?.id === targetRec.id) {
+    jumpToDetection({ ...det, segundo_offset: offset })
+  } else {
+    pendingSeekSeconds.value = offset
+    currentRecording.value = targetRec
+  }
+}
 
 // Estado del almanaque mensual
 const now = new Date()
@@ -424,7 +634,12 @@ watch(zoomLevel, (newZoom, oldZoom) => {
   })
 })
 
+watch(selectedDate, (newDate) => {
+  fetchDayDetections(newDate)
+})
+
 watch(currentRecording, (newRec) => {
+  fetchClipDetections(newRec)
   if (!newRec || !timelineContainer.value) return
   
   const el = timelineContainer.value
@@ -437,6 +652,24 @@ watch(currentRecording, (newRec) => {
     left: (centerPercent * el.scrollWidth) - (el.clientWidth / 2),
     behavior: 'smooth'
   })
+
+  if (pendingSeekSeconds.value !== null) {
+    const targetSec = pendingSeekSeconds.value
+    pendingSeekSeconds.value = null
+    nextTick(() => {
+      const player = videoPlayer.value
+      if (!player) return
+      const applySeek = () => {
+        player.currentTime = targetSec
+        player.play().catch(() => {})
+      }
+      if (player.readyState >= 1) {
+        applySeek()
+      } else {
+        player.addEventListener('loadedmetadata', applySeek, { once: true })
+      }
+    })
+  }
 })
 
 onMounted(async () => {
