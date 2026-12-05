@@ -812,12 +812,12 @@ const isWallFullscreen = ref(false)
 const liveAiBoxes = {} // cameraId -> Array<{ label, category, confidence, bbox }>
 const aiBoxTimers = {} // cameraId -> timeoutId (TTL auto-limpieza)
 
-const AI_BOX_TTL_MS = 2500
+const AI_BOX_TTL_MS = 1400
 const AI_CATEGORY_COLORS = {
-  persona: { stroke: '#14b8a6', fill: 'rgba(20, 184, 166, 0.12)', bg: 'rgba(13, 148, 136, 0.92)' },
-  animal: { stroke: '#f59e0b', fill: 'rgba(245, 158, 11, 0.12)', bg: 'rgba(217, 119, 6, 0.92)' },
-  vehiculo: { stroke: '#a855f7', fill: 'rgba(168, 85, 247, 0.12)', bg: 'rgba(147, 51, 234, 0.92)' },
-  otro: { stroke: '#a1a1aa', fill: 'rgba(161, 161, 170, 0.10)', bg: 'rgba(82, 82, 91, 0.92)' },
+  persona: { stroke: '#14b8a6' },
+  animal: { stroke: '#f59e0b' },
+  vehiculo: { stroke: '#a855f7' },
+  otro: { stroke: '#a1a1aa' },
 }
 
 function toggleAiBoxes() {
@@ -876,7 +876,7 @@ function renderCameraOverlay(camId) {
   const offsetX = (cw - renderW) / 2
   const offsetY = (ch - renderH) / 2
 
-  ctx.font = 'bold 11px ui-sans-serif, system-ui, -apple-system, sans-serif'
+  ctx.font = 'bold 12px ui-sans-serif, system-ui, -apple-system, sans-serif'
   ctx.textBaseline = 'middle'
 
   for (const item of boxes) {
@@ -892,26 +892,26 @@ function renderCameraOverlay(camId) {
 
     const palette = AI_CATEGORY_COLORS[item.category] || AI_CATEGORY_COLORS.otro
 
-    ctx.fillStyle = palette.fill
-    ctx.fillRect(px, py, pw, ph)
-
+    // Solo contorno exterior limpio (sin relleno interior que opaque al sujeto)
     ctx.strokeStyle = palette.stroke
     ctx.lineWidth = 2
     ctx.strokeRect(px, py, pw, ph)
 
+    // Etiqueta sin bloque relleno: solo texto nítido con contorno oscuro fino por encima de la caja
     const pct = Math.round((Number(item.confidence) || 0) * 100)
     const labelText = `${translateAiLabel(item.label)} ${pct}%`
     const textW = ctx.measureText(labelText).width
-    const pillW = textW + 12
-    const pillH = 19
-    const pillX = Math.max(2, Math.min(cw - pillW - 2, px))
-    const pillY = py >= pillH + 2 ? py - pillH - 2 : Math.max(2, py + 2)
+    const textX = Math.max(4, Math.min(cw - textW - 4, px))
+    const textY = py >= 18 ? py - 8 : Math.min(ch - 8, py + 12)
 
-    ctx.fillStyle = palette.bg
-    ctx.fillRect(pillX, pillY, pillW, pillH)
-
-    ctx.fillStyle = '#ffffff'
-    ctx.fillText(labelText, pillX + 6, pillY + pillH / 2 + 0.5)
+    ctx.save()
+    ctx.lineWidth = 3
+    ctx.lineJoin = 'round'
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)'
+    ctx.strokeText(labelText, textX, textY)
+    ctx.fillStyle = palette.stroke
+    ctx.fillText(labelText, textX, textY)
+    ctx.restore()
   }
 }
 
