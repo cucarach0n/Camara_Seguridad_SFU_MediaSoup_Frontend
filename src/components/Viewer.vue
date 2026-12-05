@@ -32,6 +32,9 @@
                 <p class="text-sm font-bold text-zinc-200 group-hover:text-white transition-colors truncate">{{ cam.name }}</p>
                 <span v-if="cam.onvifHabilitado" class="px-1.5 py-0.5 text-[9px] font-bold uppercase rounded bg-amber-500/15 text-amber-300 border border-amber-500/25">ONVIF</span>
                 <span v-if="cam.soportaPtz" class="px-1.5 py-0.5 text-[9px] font-bold uppercase rounded bg-purple-500/15 text-purple-300 border border-purple-500/25">PTZ</span>
+                <span class="px-1.5 py-0.5 text-[9px] font-semibold rounded bg-zinc-800/90 text-zinc-300 border border-white/10" title="Calidad de video y grabación configurada">
+                  {{ cam.videoConfig?.resolution === 0 ? 'Nativa' : `${cam.videoConfig?.resolution || 1080}p` }} · {{ cam.videoConfig?.fps || 20 }}fps
+                </span>
                 <span v-if="motionAlerts[cam.id]" class="px-1.5 py-0.5 text-[9px] font-black uppercase rounded bg-rose-500/25 text-rose-300 border border-rose-500/40 animate-pulse">MOVIMIENTO</span>
               </div>
               <p class="text-[10px] text-zinc-500 font-mono mt-0.5 truncate">
@@ -47,13 +50,23 @@
                 <span v-else-if="cam.isOnline" class="w-1.5 h-1.5 rounded-full bg-blue-400"></span>
                 {{ cam.isLive ? 'EN VIVO' : (cam.isOnline ? 'ONLINE' : 'OFFLINE') }}
               </span>
-              <button 
-                @click="promptDeleteCamera(cam)" 
-                class="w-6 h-6 flex items-center justify-center bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white rounded transition-colors border border-red-500/20 cursor-pointer" 
-                title="Eliminar Cámara RTSP"
-              >
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-              </button>
+              <div class="flex items-center gap-1">
+                <button
+                  type="button"
+                  @click="openQualityModal(cam)"
+                  class="w-6 h-6 flex items-center justify-center bg-zinc-800/80 text-zinc-300 hover:bg-teal-500/20 hover:text-teal-300 rounded transition-colors border border-white/10 cursor-pointer"
+                  title="Configurar Calidad de Video"
+                >
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
+                </button>
+                <button 
+                  @click="promptDeleteCamera(cam)" 
+                  class="w-6 h-6 flex items-center justify-center bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white rounded transition-colors border border-red-500/20 cursor-pointer" 
+                  title="Eliminar Cámara RTSP"
+                >
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -536,6 +549,128 @@
         </div>
       </div>
 
+      <!-- Modal de Configuración de Calidad de Video -->
+      <div
+        v-if="qualityModalCam"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+        @click.self="closeQualityModal"
+      >
+        <div class="bg-zinc-900 border border-white/10 rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-base font-bold text-white">Calidad de Video · {{ qualityModalCam.name }}</h3>
+              <p class="text-[11px] text-zinc-400 mt-0.5">Ajusta resolución, FPS, bitrate y compresión x264 para live y grabación.</p>
+            </div>
+            <button type="button" @click="closeQualityModal" class="text-zinc-400 hover:text-white text-xl leading-none px-1 cursor-pointer">&times;</button>
+          </div>
+
+          <!-- Perfiles rápidos -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+            <button
+              v-for="preset in qualityModalPresets"
+              :key="preset.key"
+              type="button"
+              @click="applyQualityModalPreset(preset.key)"
+              class="px-2 py-2 rounded-xl text-[11px] font-semibold border transition cursor-pointer text-center"
+              :class="selectedQualityModalPreset === preset.key
+                ? 'bg-teal-500/20 text-teal-300 border-teal-500/40'
+                : 'bg-zinc-950 text-zinc-400 border-zinc-800 hover:text-zinc-200 hover:border-zinc-700'"
+            >
+              {{ preset.label }}
+            </button>
+          </div>
+
+          <!-- Parámetros detallados -->
+          <div class="grid grid-cols-2 gap-3 bg-zinc-950/60 border border-white/5 rounded-xl p-3.5">
+            <div>
+              <label class="block text-[11px] text-zinc-400 mb-1">Resolución</label>
+              <select
+                v-model.number="qualityForm.video_resolucion"
+                @change="selectedQualityModalPreset = 'custom'"
+                class="w-full px-2.5 py-1.5 bg-zinc-900 border border-zinc-700 rounded-lg text-xs text-zinc-100 focus:border-teal-500 focus:outline-none"
+              >
+                <option :value="480">480p (SD)</option>
+                <option :value="720">720p (HD)</option>
+                <option :value="1080">1080p (Full HD)</option>
+                <option :value="1440">1440p (2K)</option>
+                <option :value="0">Nativa (Original)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] text-zinc-400 mb-1">Preset x264</label>
+              <select
+                v-model="qualityForm.video_preset"
+                @change="selectedQualityModalPreset = 'custom'"
+                class="w-full px-2.5 py-1.5 bg-zinc-900 border border-zinc-700 rounded-lg text-xs text-zinc-100 focus:border-teal-500 focus:outline-none"
+              >
+                <option value="ultrafast">ultrafast (menor CPU)</option>
+                <option value="superfast">superfast</option>
+                <option value="veryfast">veryfast (recomendado)</option>
+              </select>
+            </div>
+            <div class="col-span-2">
+              <div class="flex justify-between text-[11px] text-zinc-400 mb-1">
+                <span>Cuadros por segundo (FPS)</span>
+                <span class="font-mono text-teal-300 font-semibold">{{ qualityForm.video_fps }} fps</span>
+              </div>
+              <input
+                v-model.number="qualityForm.video_fps"
+                @input="selectedQualityModalPreset = 'custom'"
+                type="range"
+                min="10"
+                max="30"
+                step="5"
+                class="w-full accent-teal-500"
+              />
+            </div>
+            <div class="col-span-2">
+              <div class="flex justify-between text-[11px] text-zinc-400 mb-1">
+                <span>Bitrate de Video (CBR/VBR máx.)</span>
+                <span class="font-mono text-teal-300 font-semibold">{{ qualityForm.video_bitrate_kbps }} kbps</span>
+              </div>
+              <input
+                v-model.number="qualityForm.video_bitrate_kbps"
+                @input="selectedQualityModalPreset = 'custom'"
+                type="range"
+                min="800"
+                max="6000"
+                step="100"
+                class="w-full accent-teal-500"
+              />
+            </div>
+          </div>
+
+          <!-- Estimación de almacenamiento y aviso de reinicio -->
+          <div class="flex items-center justify-between text-[11px] bg-zinc-950/70 border border-white/5 rounded-xl px-3 py-2 text-zinc-300">
+            <span>Almacenamiento estimado:</span>
+            <span class="font-mono text-teal-300 font-semibold">~{{ estimatedModalMbPer15Min }} MB / 15m · ~{{ estimatedModalGbPer24h }} GB / 24h</span>
+          </div>
+
+          <p v-if="qualityModalCam.isLive" class="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2">
+            La cámara está transmitiendo ahora. Al guardar, el stream se reiniciará brevemente para aplicar los cambios.
+          </p>
+
+          <div v-if="qualityModalError" class="text-red-400 text-xs bg-red-500/10 border border-red-500/20 p-2.5 rounded-xl">
+            {{ qualityModalError }}
+          </div>
+
+          <div class="flex justify-end gap-2.5 pt-1">
+            <button
+              type="button"
+              @click="closeQualityModal"
+              :disabled="savingQuality"
+              class="px-4 py-2 rounded-xl text-xs font-semibold bg-zinc-800 hover:bg-zinc-700 text-zinc-200 disabled:opacity-50 cursor-pointer"
+            >Cancelar</button>
+            <button
+              type="button"
+              @click="saveQualityConfig"
+              :disabled="savingQuality"
+              class="px-4 py-2 rounded-xl text-xs font-bold bg-teal-500 hover:bg-teal-400 text-zinc-950 disabled:opacity-50 cursor-pointer"
+            >{{ savingQuality ? 'Aplicando...' : 'Guardar y Aplicar' }}</button>
+          </div>
+        </div>
+      </div>
+
       <!-- Toast de notificaciones ONVIF -->
       <div
         v-if="onvifToast"
@@ -859,10 +994,15 @@ async function consumeTrack(producerId) {
     await nextTick();
     const videoEl = document.getElementById('video-' + streamId);
     if (videoEl) {
-      if (videoEl.srcObject !== streamObj.mediaStream) {
+      // Reasignar srcObject si llegó una pista de video después del audio para inicializar el decoder
+      if (videoEl.srcObject !== streamObj.mediaStream || consumer.track.kind === 'video') {
         videoEl.srcObject = streamObj.mediaStream;
       }
-      videoEl.play().catch(e => console.warn('Error autoplay:', e));
+      videoEl.play().catch(() => {
+        // Fallback ante política de autoplay del navegador cuando el stream trae audio
+        videoEl.muted = true;
+        videoEl.play().catch(err => console.warn('Error autoplay:', err));
+      });
     }
 
   } catch (err) {
@@ -1157,6 +1297,119 @@ async function confirmRebootCamera() {
     showOnvifToast(err.response?.data?.message || 'Error enviando reinicio ONVIF', 'error')
   } finally {
     onvifBusy.value[cam.id] = false
+  }
+}
+
+// --- Configuración dinámica de calidad de video ---
+const qualityModalCam = ref(null)
+const savingQuality = ref(false)
+const qualityModalError = ref('')
+const selectedQualityModalPreset = ref('custom')
+const qualityForm = ref({
+  video_resolucion: 1080,
+  video_fps: 20,
+  video_bitrate_kbps: 2500,
+  video_preset: 'veryfast',
+})
+
+const qualityModalPresets = [
+  { key: 'eco', label: 'Eco 720p', resolution: 720, fps: 15, bitrate: 1500, preset: 'superfast' },
+  { key: 'standard', label: 'Estándar 1080p', resolution: 1080, fps: 20, bitrate: 2500, preset: 'veryfast' },
+  { key: 'high', label: 'Alta 1080p', resolution: 1080, fps: 25, bitrate: 3500, preset: 'veryfast' },
+  { key: 'custom', label: 'Personalizado', resolution: null, fps: null, bitrate: null, preset: null },
+]
+
+function detectPresetKey(cfg) {
+  const matched = qualityModalPresets.find(
+    (p) =>
+      p.resolution !== null &&
+      p.resolution === cfg.resolution &&
+      p.fps === cfg.fps &&
+      p.bitrate === cfg.bitrateKbps &&
+      p.preset === cfg.preset,
+  )
+  return matched ? matched.key : 'custom'
+}
+
+function openQualityModal(cam) {
+  const cfg = cam.videoConfig || {
+    resolution: 1080,
+    fps: 20,
+    bitrateKbps: 2500,
+    preset: 'veryfast',
+  }
+  qualityModalCam.value = cam
+  qualityModalError.value = ''
+  qualityForm.value = {
+    video_resolucion: Number(cfg.resolution ?? 1080),
+    video_fps: Number(cfg.fps ?? 20),
+    video_bitrate_kbps: Number(cfg.bitrateKbps ?? 2500),
+    video_preset: cfg.preset || 'veryfast',
+  }
+  selectedQualityModalPreset.value = detectPresetKey(cfg)
+}
+
+function closeQualityModal() {
+  if (savingQuality.value) return
+  qualityModalCam.value = null
+  qualityModalError.value = ''
+}
+
+function applyQualityModalPreset(key) {
+  selectedQualityModalPreset.value = key
+  const found = qualityModalPresets.find((p) => p.key === key)
+  if (found && found.resolution !== null) {
+    qualityForm.value.video_resolucion = found.resolution
+    qualityForm.value.video_fps = found.fps
+    qualityForm.value.video_bitrate_kbps = found.bitrate
+    qualityForm.value.video_preset = found.preset
+  }
+}
+
+const estimatedModalMbPer15Min = computed(() => {
+  return Math.round(((Number(qualityForm.value.video_bitrate_kbps) + 128) * 900) / 8192)
+})
+
+const estimatedModalGbPer24h = computed(() => {
+  const gb = (((Number(qualityForm.value.video_bitrate_kbps) + 128) * 86400) / 8388608)
+  return gb.toFixed(1)
+})
+
+async function saveQualityConfig() {
+  const cam = qualityModalCam.value
+  if (!cam || savingQuality.value) return
+  savingQuality.value = true
+  qualityModalError.value = ''
+
+  try {
+    const payload = {
+      video_resolucion: Number(qualityForm.value.video_resolucion),
+      video_fps: Number(qualityForm.value.video_fps),
+      video_bitrate_kbps: Number(qualityForm.value.video_bitrate_kbps),
+      video_preset: qualityForm.value.video_preset,
+    }
+    await http.patch(`/transmisiones/${cam.id}/calidad`, payload)
+
+    const updatedConfig = {
+      resolution: payload.video_resolucion,
+      fps: payload.video_fps,
+      bitrateKbps: payload.video_bitrate_kbps,
+      preset: payload.video_preset,
+    }
+    cam.videoConfig = updatedConfig
+
+    if (socket && socket.connected) {
+      await new Promise((resolve) => {
+        socket.emit('restart-camera-stream', { cameraId: cam.id }, resolve)
+      })
+    }
+
+    showOnvifToast(`Calidad actualizada en "${cam.name}"`)
+    qualityModalCam.value = null
+  } catch (err) {
+    qualityModalError.value = err.response?.data?.message || 'Error al guardar la calidad de video'
+  } finally {
+    savingQuality.value = false
   }
 }
 </script>

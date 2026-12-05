@@ -168,6 +168,57 @@
         <div v-if="onvifNotice" class="text-teal-300 text-xs bg-teal-500/10 border border-teal-500/20 p-2.5 rounded-xl">
           {{ onvifNotice }}
         </div>
+
+        <!-- Calidad de Video / Grabación -->
+        <div class="pt-3 border-t border-zinc-800 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <label class="text-xs text-zinc-300 font-semibold">Calidad de Video / Grabación</label>
+            <span class="text-[11px] text-zinc-400">~{{ estimatedMbPer15Min }} MB / 15m</span>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+            <button
+              v-for="preset in qualityPresets"
+              :key="preset.key"
+              type="button"
+              @click="applyQualityPreset(preset.key)"
+              class="px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition cursor-pointer text-center"
+              :class="selectedQualityPreset === preset.key
+                ? 'bg-teal-500/20 text-teal-300 border-teal-500/40'
+                : 'bg-zinc-950 text-zinc-400 border-zinc-800 hover:text-zinc-200 hover:border-zinc-700'"
+            >
+              {{ preset.label }}
+            </button>
+          </div>
+
+          <div v-if="selectedQualityPreset === 'custom'" class="grid grid-cols-2 gap-2.5 pt-1">
+            <div>
+              <label class="block text-[11px] text-zinc-400 mb-1">Resolución</label>
+              <select v-model.number="form.video_resolucion" class="w-full px-2.5 py-1.5 bg-zinc-950 border border-zinc-800 rounded-lg text-xs text-zinc-100 focus:border-teal-500 focus:outline-none">
+                <option :value="720">720p (HD)</option>
+                <option :value="1080">1080p (Full HD)</option>
+                <option :value="1440">1440p (2K)</option>
+                <option :value="0">Nativa (Original)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] text-zinc-400 mb-1">FPS ({{ form.video_fps }})</label>
+              <input v-model.number="form.video_fps" type="range" min="10" max="30" step="5" class="w-full accent-teal-500 mt-1.5" />
+            </div>
+            <div>
+              <label class="block text-[11px] text-zinc-400 mb-1">Bitrate ({{ form.video_bitrate_kbps }} kbps)</label>
+              <input v-model.number="form.video_bitrate_kbps" type="range" min="800" max="6000" step="100" class="w-full accent-teal-500 mt-1.5" />
+            </div>
+            <div>
+              <label class="block text-[11px] text-zinc-400 mb-1">Preset x264</label>
+              <select v-model="form.video_preset" class="w-full px-2.5 py-1.5 bg-zinc-950 border border-zinc-800 rounded-lg text-xs text-zinc-100 focus:border-teal-500 focus:outline-none">
+                <option value="ultrafast">ultrafast (menor CPU)</option>
+                <option value="superfast">superfast</option>
+                <option value="veryfast">veryfast (mejor calidad)</option>
+              </select>
+            </div>
+          </div>
+        </div>
         <div v-if="error" class="text-red-400 text-xs bg-red-500/10 border border-red-500/20 p-2.5 rounded-xl">
           {{ error }}
         </div>
@@ -184,7 +235,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { http } from '../api/http'
 
 const emit = defineEmits(['close'])
@@ -195,6 +246,10 @@ const form = ref({
   nombre: '',
   url_rtsp: '',
   gateway_id: '',
+  video_resolucion: 1080,
+  video_fps: 20,
+  video_bitrate_kbps: 2500,
+  video_preset: 'veryfast',
   onvif_habilitado: false,
   onvif_host: '',
   onvif_puerto: null,
@@ -204,6 +259,30 @@ const form = ref({
   soporta_ptz: false,
   fabricante: '',
   modelo: '',
+})
+
+const qualityPresets = [
+  { key: 'eco', label: 'Eco 720p', resolution: 720, fps: 15, bitrate: 1500, preset: 'superfast' },
+  { key: 'standard', label: 'Estándar 1080p', resolution: 1080, fps: 20, bitrate: 2500, preset: 'veryfast' },
+  { key: 'high', label: 'Alta 1080p', resolution: 1080, fps: 25, bitrate: 3500, preset: 'veryfast' },
+  { key: 'custom', label: 'Personalizado', resolution: null, fps: null, bitrate: null, preset: null },
+]
+
+const selectedQualityPreset = ref('standard')
+
+function applyQualityPreset(key) {
+  selectedQualityPreset.value = key
+  const found = qualityPresets.find((p) => p.key === key)
+  if (found && found.resolution !== null) {
+    form.value.video_resolucion = found.resolution
+    form.value.video_fps = found.fps
+    form.value.video_bitrate_kbps = found.bitrate
+    form.value.video_preset = found.preset
+  }
+}
+
+const estimatedMbPer15Min = computed(() => {
+  return Math.round(((Number(form.value.video_bitrate_kbps) + 128) * 900) / 8192)
 })
 
 const onvifForm = ref({
@@ -322,6 +401,10 @@ const handleSubmit = async () => {
       nombre: form.value.nombre,
       url_rtsp: form.value.url_rtsp,
       gateway_id: Number(form.value.gateway_id),
+      video_resolucion: Number(form.value.video_resolucion),
+      video_fps: Number(form.value.video_fps),
+      video_bitrate_kbps: Number(form.value.video_bitrate_kbps),
+      video_preset: form.value.video_preset,
     }
 
     if (form.value.onvif_habilitado) {
