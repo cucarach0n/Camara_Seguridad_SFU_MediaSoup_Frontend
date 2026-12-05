@@ -313,11 +313,11 @@
               <div 
                 v-for="(track, trackKey) in groupedRecordings[selectedDate]" 
                 :key="'track-' + trackKey"
-                class="flex h-12 items-center w-full"
+                class="flex h-14 items-center w-full"
               >
                 <!-- Etiqueta de la Cámara -->
                 <div
-                  class="w-[110px] shrink-0 pr-2 border-r border-white/10 flex flex-col justify-center leading-tight"
+                  class="w-[110px] shrink-0 pr-2 border-r border-white/10 flex flex-col justify-center leading-tight pt-3"
                   :title="track.label"
                 >
                   <span class="truncate text-xs font-bold" :class="track.deleted ? 'text-amber-300/80' : 'text-zinc-400'">
@@ -328,33 +328,35 @@
                   </span>
                 </div>
                 
-                <!-- Pista de 24 horas real -->
+                <!-- Pista de 24 horas en 2 carriles independientes: puntos IA arriba, video 100% despejado abajo -->
                 <div class="flex-1 relative h-full mx-2 group">
-                  <!-- Fondo de la pista -->
-                  <div class="absolute inset-y-2 inset-x-0 bg-white/[0.02] rounded border border-white/5 transition-colors group-hover:bg-white/[0.04]"></div>
+                  <!-- Carril Superior: Puntos de Detecciones IA (agrupados dinámicamente según zoom) -->
+                  <div class="absolute top-0.5 inset-x-0 h-4 z-30 pointer-events-none">
+                    <button
+                      v-for="marker in getTrackMarkerClusters(track)"
+                      :key="marker.key"
+                      type="button"
+                      @click.stop="selectDetectionFromTimeline(marker.primaryDet, track.recordings)"
+                      class="pointer-events-auto absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full cursor-pointer transition-transform duration-150 hover:scale-150 hover:z-40 shadow"
+                      :class="getClusterMarkerClass(marker)"
+                      :style="{ left: marker.leftPercent + '%' }"
+                      :title="marker.tooltip"
+                    ></button>
+                  </div>
+
+                  <!-- Carril Inferior: Fondo de la pista de video -->
+                  <div class="absolute top-5 bottom-1.5 inset-x-0 bg-white/[0.02] rounded border border-white/5 transition-colors group-hover:bg-white/[0.04]"></div>
                   
-                  <!-- Bloques de Grabación -->
+                  <!-- Bloques de Grabación (100% despejados y clickeables) -->
                   <div 
                     v-for="g in track.recordings" 
                     :key="g.id"
                     @click="currentRecording = g"
-                    class="absolute inset-y-3 rounded-sm cursor-pointer transition-all duration-200 border shadow-sm"
-                    :class="currentRecording?.id === g.id ? 'bg-teal-500 border-teal-300 z-20 shadow-[0_0_12px_rgba(20,184,166,0.8)] scale-y-125' : 'bg-rose-500/80 border-rose-400/50 hover:bg-rose-400 z-10 hover:z-20 hover:scale-y-110'"
+                    class="absolute top-[22px] bottom-2 rounded-sm cursor-pointer transition-all duration-200 border shadow-sm"
+                    :class="currentRecording?.id === g.id ? 'bg-teal-500 border-teal-300 z-20 shadow-[0_0_12px_rgba(20,184,166,0.8)] scale-y-110' : 'bg-rose-500/80 border-rose-400/50 hover:bg-rose-400 z-10 hover:z-20 hover:scale-y-105'"
                     :style="{ left: getLeftPercent(g) + '%', width: getWidthPercent(g) + '%' }"
                     :title="`${track.label} · ${new Date(g.creado_en).toLocaleTimeString()} (${formatTime(g.duracion_segundos || 900)})`"
                   ></div>
-
-                  <!-- Marcadores de Detecciones IA sobre la pista -->
-                  <button
-                    v-for="det in getDetectionsForTrack(track)"
-                    :key="'det-mark-' + det.id"
-                    type="button"
-                    @click.stop="selectDetectionFromTimeline(det, track.recordings)"
-                    class="absolute top-1 bottom-1 w-1.5 -translate-x-1/2 rounded-full z-30 cursor-pointer transition-transform hover:scale-x-150 shadow"
-                    :class="getCategoryMarkerClass(det.categoria)"
-                    :style="{ left: getDetectionLeftPercent(det) + '%' }"
-                    :title="`${translateLabel(det.clase)} (${Math.round(det.confianza * 100)}%) · ${new Date(det.detectado_en).toLocaleTimeString()}`"
-                  ></button>
                 </div>
               </div>
             </div>
@@ -455,11 +457,105 @@ const getCategoryDotClass = (cat) => {
   return 'bg-zinc-400'
 }
 
-const getCategoryMarkerClass = (cat) => {
-  if (cat === 'persona') return 'bg-teal-300 ring-1 ring-teal-950'
-  if (cat === 'animal') return 'bg-amber-400 ring-1 ring-amber-950'
-  if (cat === 'vehiculo') return 'bg-purple-400 ring-1 ring-purple-950'
+const getCategoryMarkerColor = (cat) => {
+  if (cat === 'persona') return 'bg-cyan-400'
+  if (cat === 'animal') return 'bg-amber-400'
+  if (cat === 'vehiculo') return 'bg-purple-400'
   return 'bg-zinc-300'
+}
+
+const getClusterMarkerClass = (marker) => {
+  const classes = [
+    getCategoryMarkerColor(marker.primaryDet.categoria),
+    marker.count > 1 ? 'w-2.5 h-2.5' : 'w-2 h-2',
+  ]
+  if (marker.isActive) {
+    classes.push('scale-150 ring-2 ring-white z-40')
+  } else if (marker.hasHighRisk) {
+    classes.push('ring-2 ring-red-500 shadow-[0_0_8px_rgba(239,68,68,0.85)] z-30')
+  } else {
+    classes.push('ring-1 ring-zinc-950')
+  }
+  if (marker.allFalseAlarms) {
+    classes.push('opacity-35')
+  }
+  return classes
+}
+
+const RISK_PRIORITY = { critico: 4, alto: 3, medio: 2, bajo: 1 }
+
+/**
+ * Agrupa marcadores IA de una pista por proximidad horizontal según zoomLevel (Opción B).
+ * Al acercar el zoom, los grupos se despliegan automáticamente en puntos individuales.
+ */
+const getTrackMarkerClusters = (track) => {
+  const dets = getDetectionsForTrack(track)
+  if (dets.length === 0) return []
+
+  const itemsWithPos = dets
+    .map((det) => ({ det, pos: getDetectionLeftPercent(det) }))
+    .sort((a, b) => a.pos - b.pos)
+
+  const threshold = 0.65 / Math.max(1, Number(zoomLevel.value) || 1)
+  const rawClusters = []
+
+  for (const entry of itemsWithPos) {
+    const last = rawClusters[rawClusters.length - 1]
+    if (last && entry.pos - last.startPos <= threshold) {
+      last.entries.push(entry)
+      last.endPos = entry.pos
+    } else {
+      rawClusters.push({
+        startPos: entry.pos,
+        endPos: entry.pos,
+        entries: [entry],
+      })
+    }
+  }
+
+  return rawClusters.map((c) => {
+    const items = c.entries.map((e) => e.det)
+    const count = items.length
+    const hasHighRisk = items.some((d) => d.gemini_riesgo === 'alto' || d.gemini_riesgo === 'critico')
+    const allFalseAlarms = items.every((d) => d.gemini_falsa_alarma === true)
+    const isActive = items.some((d) => d.id === activeDetectionId.value)
+
+    // Priorizar el evento de mayor riesgo Gemini (y que no sea falsa alarma) al hacer clic
+    let primaryDet = items[0]
+    let bestRank = -1
+    for (const d of items) {
+      const rank = (d.gemini_falsa_alarma === true ? 0 : 10) + (RISK_PRIORITY[d.gemini_riesgo] || 0)
+      if (rank > bestRank) {
+        bestRank = rank
+        primaryDet = d
+      }
+    }
+
+    let tooltip = ''
+    if (count === 1) {
+      const d = primaryDet
+      const timeStr = new Date(d.detectado_en).toLocaleTimeString()
+      const riskStr = d.gemini_riesgo ? ` · Riesgo ${d.gemini_riesgo}` : ''
+      const summaryStr = d.gemini_resumen ? ` — ${d.gemini_resumen}` : ''
+      tooltip = `${translateLabel(d.clase)} (${Math.round(d.confianza * 100)}%) · ${timeStr}${riskStr}${summaryStr}`
+    } else {
+      const firstTime = new Date(items[0].detectado_en).toLocaleTimeString()
+      const lastTime = new Date(items[items.length - 1].detectado_en).toLocaleTimeString()
+      const riskNote = hasHighRisk ? ' · ⚠ Alerta de riesgo' : ''
+      tooltip = `${count} detecciones (${firstTime} – ${lastTime})${riskNote} · Clic para saltar`
+    }
+
+    return {
+      key: `cluster-${items[0].id}-${count}`,
+      leftPercent: (c.startPos + c.endPos) / 2,
+      count,
+      primaryDet,
+      hasHighRisk,
+      allFalseAlarms,
+      isActive,
+      tooltip,
+    }
+  })
 }
 
 const dayCategoryCounts = computed(() => {
