@@ -1082,8 +1082,8 @@ onMounted(async () => {
     cameras.value = cameras.value.filter(c => c.id !== streamerId);
   })
 
-  socket.on('camera-stopped', ({ cameraId, intentional }) => {
-    console.log(`Cámara detenida globalmente: ${cameraId}. Intencional: ${intentional}`);
+  socket.on('camera-stopped', ({ cameraId, intentional, dvrActive }) => {
+    console.log(`Cámara detenida globalmente: ${cameraId}. Intencional: ${intentional}. DVR: ${dvrActive}`);
     clearCameraOverlay(cameraId);
     activeCameraIds.value.delete(cameraId);
     const streamObj = cameras.value.find(c => c.id === cameraId);
@@ -1093,11 +1093,19 @@ onMounted(async () => {
     }
 
     if (intentional === false) {
+      const cam = rtspCameras.value.find(c => c.id === cameraId);
+      const hasDvr = Boolean(dvrActive || cam?.grabacion_activa);
+      if (hasDvr) {
+        // El backend coordina la auto-reconexión de cámaras con DVR activo; al volver isLive=true se reconectará vía rtsp-cameras-updated
+        console.log(`Cámara ${cameraId} tiene DVR activo; esperando reconexión coordinada desde el backend...`);
+        return;
+      }
+
       console.log(`Intentando auto-reconectar cámara ${cameraId} en 5 segundos...`);
       setTimeout(() => {
-        const cam = rtspCameras.value.find(c => c.id === cameraId);
-        if (cam && cam.isOnline) {
-          requestCameraStream(cam);
+        const currentCam = rtspCameras.value.find(c => c.id === cameraId);
+        if (currentCam && currentCam.isOnline && !activeCameraIds.value.has(cameraId) && !loadingCameraIds.value.has(cameraId)) {
+          requestCameraStream(currentCam, { silent: true });
         }
       }, 5000);
     }

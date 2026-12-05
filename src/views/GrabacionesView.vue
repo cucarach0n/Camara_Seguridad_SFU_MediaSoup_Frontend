@@ -352,10 +352,10 @@
                     v-for="g in track.recordings" 
                     :key="g.id"
                     @click="currentRecording = g"
-                    class="absolute top-[22px] bottom-2 rounded-sm cursor-pointer transition-all duration-200 border shadow-sm"
+                    class="absolute top-[22px] bottom-2 rounded-sm cursor-pointer transition-all duration-200 border shadow-sm min-w-[4px]"
                     :class="currentRecording?.id === g.id ? 'bg-teal-500 border-teal-300 z-20 shadow-[0_0_12px_rgba(20,184,166,0.8)] scale-y-110' : 'bg-rose-500/80 border-rose-400/50 hover:bg-rose-400 z-10 hover:z-20 hover:scale-y-105'"
                     :style="{ left: getLeftPercent(g) + '%', width: getWidthPercent(g) + '%' }"
-                    :title="`${track.label} · ${new Date(g.creado_en).toLocaleTimeString()} (${formatTime(g.duracion_segundos || 900)})`"
+                    :title="`${track.label} · ${new Date(g.creado_en).toLocaleTimeString()} (${formatTime(g.duracion_segundos)})`"
                   ></div>
                 </div>
               </div>
@@ -777,7 +777,7 @@ const selectedDaySummary = computed(() => {
       name: track.baseName,
       deleted: track.deleted,
       count: track.recordings.length,
-      firstClip: track.recordings[0],
+      firstClip: track.recordings[track.recordings.length - 1],
     }
   })
   return { sources, totalClips }
@@ -898,8 +898,8 @@ onMounted(async () => {
 const processRecordings = () => {
   const groups = {}
   
-  // Ordenar primero todas las grabaciones descendentemente para que estén en orden por defecto
-  const sortedGrabs = [...grabaciones.value].sort((a, b) => new Date(b.creado_en) - new Date(a.creado_en))
+  // Ordenar ascendentemente para renderizar los bloques en orden cronológico real en cada pista
+  const sortedGrabs = [...grabaciones.value].sort((a, b) => new Date(a.creado_en) - new Date(b.creado_en))
   
   sortedGrabs.forEach(g => {
     const d = new Date(g.creado_en)
@@ -940,12 +940,12 @@ const selectDate = (dateStr, syncCalendar = false) => {
     calendarMonth.value = month - 1
   }
   
-  // Auto-seleccionar el primer video de la primera pista en ese día
+  // Auto-seleccionar el video más reciente de la primera pista en ese día
   const tracks = groupedRecordings.value[dateStr]
   if (tracks) {
     const firstTrack = Object.values(tracks)[0]
     if (firstTrack && firstTrack.recordings.length > 0) {
-      currentRecording.value = firstTrack.recordings[0]
+      currentRecording.value = firstTrack.recordings[firstTrack.recordings.length - 1]
     }
   }
 }
@@ -959,12 +959,13 @@ const getLeftPercent = (g) => {
 }
 
 const getWidthPercent = (g) => {
-  // Si no tiene duración, asumimos 15 min (900 seg)
-  const dur = g.duracion_segundos || 900 
+  // Usar la duración real; si es 0/desconocida usar 60s para no inventar 15 minutos ni provocar solapamientos falsos.
+  // La visibilidad mínima clickeable la garantiza min-w-[4px] en CSS sin distorsionar la escala temporal.
+  const dur = g.duracion_segundos && g.duracion_segundos > 0 ? g.duracion_segundos : 60
   const totalSecondsInDay = 24 * 60 * 60
-  // Mínimo 0.5% para que sea clickeable
-  let percent = (dur / totalSecondsInDay) * 100
-  return Math.max(percent, 0.5) 
+  const left = getLeftPercent(g)
+  const percent = (dur / totalSecondsInDay) * 100
+  return Math.min(percent, Math.max(0.01, 100 - left))
 }
 
 const getVideoUrl = (g) => {
