@@ -749,6 +749,17 @@
                   class="w-full accent-emerald-500"
                 />
               </div>
+
+              <label class="flex items-center justify-between pt-2.5 border-t border-white/5 cursor-pointer">
+                <div class="pr-2">
+                  <span class="text-xs font-bold text-indigo-300 flex items-center gap-1.5">
+                    <span>Análisis inteligente Gemini</span>
+                    <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/20 border border-indigo-400/30 text-indigo-200">Flash-Lite</span>
+                  </span>
+                  <span class="text-[10px] text-zinc-400 block mt-0.5">Describe la escena, clasifica el riesgo y filtra falsas alarmas bajo tu cuota mensual</span>
+                </div>
+                <input v-model="aiForm.gemini_habilitado" type="checkbox" class="w-4 h-4 accent-indigo-500 cursor-pointer shrink-0" />
+              </label>
             </div>
           </div>
 
@@ -1124,6 +1135,28 @@ onMounted(async () => {
         delete aiAlerts.value[cameraId]
       }
     }, 10000)
+  })
+
+  socket.on('camera-ai-enriched', ({ cameraId, falsaAlarma, riesgo, resumen }) => {
+    const camIdStr = String(cameraId)
+    if (falsaAlarma) {
+      delete aiAlerts.value[camIdStr]
+      return
+    }
+    const riskLabels = { bajo: 'BAJO', medio: 'MEDIO', alto: 'ALTO', critico: 'CRÍTICO' }
+    const riskTag = riskLabels[riesgo] || String(riesgo || '').toUpperCase()
+    const shortText = resumen ? `${riskTag}: ${resumen.slice(0, 65)}` : `Riesgo ${riskTag}`
+    aiAlerts.value[camIdStr] = { text: shortText, ts: Date.now() }
+    if (riesgo === 'alto' || riesgo === 'critico') {
+      showOnvifToast(`⚠ Gemini [${riskTag}]: ${resumen || 'Alerta de seguridad detectada'}`, 'error')
+    } else if (resumen) {
+      showOnvifToast(`Gemini [${riskTag}]: ${resumen}`)
+    }
+    setTimeout(() => {
+      if (aiAlerts.value[camIdStr] && Date.now() - aiAlerts.value[camIdStr].ts >= 11500) {
+        delete aiAlerts.value[camIdStr]
+      }
+    }, 12000)
   })
 
   socket.on('camera-ai-boxes', ({ cameraId, boxes }) => {
@@ -1581,6 +1614,7 @@ const aiForm = ref({
   selectedClasses: ['person', 'dog', 'cat', 'car'],
   ia_confianza_min: 0.5,
   ia_fps: 1,
+  gemini_habilitado: false,
 })
 
 const aiClassOptions = [
@@ -1657,6 +1691,7 @@ function openQualityModal(cam) {
     selectedClasses: Array.isArray(ai.classes) && ai.classes.length > 0 ? [...ai.classes] : ['person', 'dog', 'cat', 'car'],
     ia_confianza_min: Number(ai.minConfidence ?? 0.5),
     ia_fps: Number(ai.fps ?? 1),
+    gemini_habilitado: Boolean(ai.geminiEnabled),
   }
   selectedQualityModalPreset.value = detectPresetKey(cfg)
 }
@@ -1705,6 +1740,7 @@ async function saveQualityConfig() {
       ia_clases: aiForm.value.selectedClasses.join(','),
       ia_confianza_min: Number(aiForm.value.ia_confianza_min),
       ia_fps: Number(aiForm.value.ia_fps),
+      gemini_habilitado: aiForm.value.gemini_habilitado ? 1 : 0,
     }
 
     await Promise.all([
@@ -1723,6 +1759,7 @@ async function saveQualityConfig() {
       classes: [...aiForm.value.selectedClasses],
       minConfidence: aiPayload.ia_confianza_min,
       fps: aiPayload.ia_fps,
+      geminiEnabled: aiForm.value.gemini_habilitado,
     }
 
     if (socket && socket.connected) {

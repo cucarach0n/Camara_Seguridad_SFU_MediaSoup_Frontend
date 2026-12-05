@@ -1,14 +1,27 @@
 <template>
   <div class="w-full max-w-[1400px] mx-auto animate-[fade-in_0.5s_ease-out] flex flex-col h-[85vh]">
     <!-- Cabecera -->
-    <div class="flex items-center gap-3 mb-6 shrink-0">
-      <div class="p-2 bg-gradient-to-br from-rose-500 to-orange-500 rounded-lg shadow-lg shadow-rose-500/20">
-        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-6 shrink-0">
+      <div class="flex items-center gap-3">
+        <div class="p-2 bg-gradient-to-br from-rose-500 to-orange-500 rounded-lg shadow-lg shadow-rose-500/20">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+        </div>
+        <div>
+          <h2 class="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-white to-zinc-400">Archivo DVR Multipista</h2>
+          <p class="text-zinc-500 text-sm font-medium">Línea de tiempo sincronizada para todas las cámaras</p>
+        </div>
       </div>
-      <div>
-        <h2 class="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-white to-zinc-400">Archivo DVR Multipista</h2>
-        <p class="text-zinc-500 text-sm font-medium">Línea de tiempo sincronizada para todas las cámaras</p>
-      </div>
+
+      <button
+        type="button"
+        @click="chatOpen = true"
+        class="px-3.5 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-indigo-500 to-teal-500 hover:brightness-110 text-white shadow-lg shadow-indigo-500/20 transition flex items-center gap-1.5 cursor-pointer"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+        </svg>
+        Asistente IA
+      </button>
     </div>
 
     <!-- Estados de Carga / Vacío -->
@@ -350,6 +363,14 @@
 
       </div>
     </div>
+
+    <!-- Panel lateral Chat IA de Seguridad -->
+    <GeminiChatDrawer
+      :open="chatOpen"
+      :fecha-contexto="selectedDate || ''"
+      @close="chatOpen = false"
+      @open-detection="openDetectionImage"
+    />
   </div>
 </template>
 
@@ -375,9 +396,15 @@ import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { http } from '../api/http'
 import { useAuthStore } from '../stores/auth.store'
+import GeminiChatDrawer from '../components/GeminiChatDrawer.vue'
 
 const route = useRoute()
 const authStore = useAuthStore()
+const backendBaseUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3000'
+const chatOpen = ref(false)
+const openDetectionImage = (id) => {
+  window.open(`${backendBaseUrl}/api/detecciones/imagen/${id}?token=${authStore.token}`, '_blank')
+}
 const grabaciones = ref([])
 const loading = ref(true)
 const error = ref('')
