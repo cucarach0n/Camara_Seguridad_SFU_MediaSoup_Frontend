@@ -234,8 +234,21 @@
           </div>
         </div>
 
-        <!-- Selector de Mosaico + Pantalla Completa del Muro -->
+        <!-- Selector de Mosaico + Cajas IA + Pantalla Completa del Muro -->
         <div class="flex items-center gap-2">
+          <button
+            type="button"
+            @click="toggleAiBoxes"
+            class="px-2.5 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+            :class="showAiBoxes
+              ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/25'
+              : 'bg-zinc-800/80 border-white/10 text-zinc-400 hover:text-white'"
+            :title="showAiBoxes ? 'Ocultar recuadros de detección IA (BBox)' : 'Mostrar recuadros de detección IA (BBox)'"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V6a2 2 0 012-2h2M4 16v2a2 2 0 002 2h2m8-16h2a2 2 0 012 2v2m-4 12h2a2 2 0 002-2v-2M9 12h6m-3-3v6"></path></svg>
+            <span class="hidden sm:inline">Cajas IA</span>
+          </button>
+
           <div class="flex gap-1 p-1 bg-zinc-950/70 border border-white/5 rounded-lg">
             <button
               v-for="opt in gridOptions"
@@ -268,6 +281,7 @@
         <div
           v-for="cam in cameras"
           :key="cam.id"
+          :id="'cam-tile-' + cam.id"
           class="bg-black rounded-2xl overflow-hidden relative shadow-[0_0_15px_rgba(0,0,0,0.5)] group ring-1 ring-white/10 hover:ring-teal-500/50 transition-all duration-300"
           :class="isSingleCameraView ? 'w-full h-full min-h-[280px]' : 'aspect-video w-full'"
         >
@@ -275,10 +289,17 @@
             class="w-full h-full transition-all duration-300"
             :class="videoZoom[cam.id] ? 'object-contain' : 'object-cover'"
             @dblclick="toggleZoom(cam.id)"
+            @loadedmetadata="renderCameraOverlay(cam.id)"
           ></video>
+
+          <!-- Overlay Canvas para Bounding Boxes IA en tiempo real -->
+          <canvas
+            :id="'overlay-' + cam.id"
+            class="absolute inset-0 w-full h-full pointer-events-none z-10"
+          ></canvas>
           
           <!-- Controles en Hover (para no ensuciar la vista) -->
-          <div class="absolute inset-x-0 bottom-0 p-4 bg-gradient-to-t from-black/90 via-black/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex justify-between items-end">
+          <div class="absolute inset-x-0 bottom-0 p-4 bg-gradient-to-t from-black/90 via-black/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex justify-between items-end z-20">
             <div class="flex items-center gap-2">
               <span class="w-2 h-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)] animate-pulse"></span>
               <span class="text-white font-bold text-sm tracking-wide shadow-black drop-shadow-md">{{ cam.name }}</span>
@@ -298,7 +319,7 @@
                 <svg v-if="videoZoom[cam.id]" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7"></path></svg>
                 <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM13 10H7"></path></svg>
               </button>
-              <button @click="toggleFullscreen('video-' + cam.id)" class="p-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg backdrop-blur-sm transition-colors border border-white/10 cursor-pointer" title="Pantalla Completa">
+              <button @click="toggleFullscreen('cam-tile-' + cam.id)" class="p-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg backdrop-blur-sm transition-colors border border-white/10 cursor-pointer" title="Pantalla Completa">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"></path></svg>
               </button>
             </div>
@@ -782,11 +803,125 @@ const rtspCameras = ref([])
 const videoZoom = ref({}) // track zoom state per camera
 const visibleRtspUrls = ref({})
 
-// Controles de pantalla completa y distribución del muro
+// Controles de pantalla completa, cajas IA y distribución del muro
 const wallContainer = ref(null)
 const showSidebar = ref(localStorage.getItem('nvr_show_sidebar') !== 'false')
+const showAiBoxes = ref(localStorage.getItem('nvr_show_ai_boxes') !== 'false')
 const gridMode = ref(localStorage.getItem('nvr_grid_mode') || 'auto')
 const isWallFullscreen = ref(false)
+const liveAiBoxes = {} // cameraId -> Array<{ label, category, confidence, bbox }>
+const aiBoxTimers = {} // cameraId -> timeoutId (TTL auto-limpieza)
+
+const AI_BOX_TTL_MS = 2500
+const AI_CATEGORY_COLORS = {
+  persona: { stroke: '#14b8a6', fill: 'rgba(20, 184, 166, 0.12)', bg: 'rgba(13, 148, 136, 0.92)' },
+  animal: { stroke: '#f59e0b', fill: 'rgba(245, 158, 11, 0.12)', bg: 'rgba(217, 119, 6, 0.92)' },
+  vehiculo: { stroke: '#a855f7', fill: 'rgba(168, 85, 247, 0.12)', bg: 'rgba(147, 51, 234, 0.92)' },
+  otro: { stroke: '#a1a1aa', fill: 'rgba(161, 161, 170, 0.10)', bg: 'rgba(82, 82, 91, 0.92)' },
+}
+
+function toggleAiBoxes() {
+  showAiBoxes.value = !showAiBoxes.value
+  localStorage.setItem('nvr_show_ai_boxes', String(showAiBoxes.value))
+  renderAllOverlays()
+}
+
+function clearCameraOverlay(camId) {
+  if (aiBoxTimers[camId]) {
+    clearTimeout(aiBoxTimers[camId])
+    delete aiBoxTimers[camId]
+  }
+  delete liveAiBoxes[camId]
+  const canvas = document.getElementById('overlay-' + camId)
+  if (canvas) {
+    const ctx = canvas.getContext('2d')
+    if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height)
+  }
+}
+
+function renderCameraOverlay(camId) {
+  const canvas = document.getElementById('overlay-' + camId)
+  const videoEl = document.getElementById('video-' + camId)
+  if (!canvas || !videoEl) return
+
+  const cw = canvas.clientWidth
+  const ch = canvas.clientHeight
+  if (!cw || !ch) return
+
+  const dpr = window.devicePixelRatio || 1
+  const targetW = Math.round(cw * dpr)
+  const targetH = Math.round(ch * dpr)
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW
+    canvas.height = targetH
+  }
+
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  ctx.clearRect(0, 0, cw, ch)
+
+  const boxes = liveAiBoxes[camId]
+  if (!showAiBoxes.value || !Array.isArray(boxes) || boxes.length === 0) return
+
+  const vw = videoEl.videoWidth
+  const vh = videoEl.videoHeight
+  if (!vw || !vh) return
+
+  // Ajuste geométrico exacto para object-contain (videoZoom activo) y object-cover
+  const isContain = Boolean(videoZoom.value[camId])
+  const scale = isContain ? Math.min(cw / vw, ch / vh) : Math.max(cw / vw, ch / vh)
+  const renderW = vw * scale
+  const renderH = vh * scale
+  const offsetX = (cw - renderW) / 2
+  const offsetY = (ch - renderH) / 2
+
+  ctx.font = 'bold 11px ui-sans-serif, system-ui, -apple-system, sans-serif'
+  ctx.textBaseline = 'middle'
+
+  for (const item of boxes) {
+    if (!Array.isArray(item.bbox) || item.bbox.length < 4) continue
+    const [nx, ny, nw, nh] = item.bbox
+    const px = offsetX + nx * renderW
+    const py = offsetY + ny * renderH
+    const pw = nw * renderW
+    const ph = nh * renderH
+
+    // Omitir cajas completamente fuera del área recortada en object-cover
+    if (px + pw < 0 || py + ph < 0 || px > cw || py > ch) continue
+
+    const palette = AI_CATEGORY_COLORS[item.category] || AI_CATEGORY_COLORS.otro
+
+    ctx.fillStyle = palette.fill
+    ctx.fillRect(px, py, pw, ph)
+
+    ctx.strokeStyle = palette.stroke
+    ctx.lineWidth = 2
+    ctx.strokeRect(px, py, pw, ph)
+
+    const pct = Math.round((Number(item.confidence) || 0) * 100)
+    const labelText = `${translateAiLabel(item.label)} ${pct}%`
+    const textW = ctx.measureText(labelText).width
+    const pillW = textW + 12
+    const pillH = 19
+    const pillX = Math.max(2, Math.min(cw - pillW - 2, px))
+    const pillY = py >= pillH + 2 ? py - pillH - 2 : Math.max(2, py + 2)
+
+    ctx.fillStyle = palette.bg
+    ctx.fillRect(pillX, pillY, pillW, pillH)
+
+    ctx.fillStyle = '#ffffff'
+    ctx.fillText(labelText, pillX + 6, pillY + pillH / 2 + 0.5)
+  }
+}
+
+function renderAllOverlays() {
+  nextTick(() => {
+    for (const cam of cameras.value) {
+      renderCameraOverlay(cam.id)
+    }
+  })
+}
 
 const gridOptions = [
   { value: 'auto', label: 'Auto', title: 'Distribución automática según cámaras activas' },
@@ -812,11 +947,13 @@ const gridColsClass = computed(() => {
 function toggleSidebar() {
   showSidebar.value = !showSidebar.value
   localStorage.setItem('nvr_show_sidebar', String(showSidebar.value))
+  renderAllOverlays()
 }
 
 function setGridMode(mode) {
   gridMode.value = mode
   localStorage.setItem('nvr_grid_mode', mode)
+  renderAllOverlays()
 }
 
 function toggleWallFullscreen() {
@@ -831,6 +968,7 @@ function toggleWallFullscreen() {
 
 function handleFullscreenChange() {
   isWallFullscreen.value = document.fullscreenElement === wallContainer.value
+  setTimeout(() => renderAllOverlays(), 120)
 }
 
 function toggleRtspVisibility(camId) {
@@ -848,6 +986,7 @@ function maskRtspUrl(url) {
 
 function toggleZoom(camId) {
   videoZoom.value[camId] = !videoZoom.value[camId]
+  nextTick(() => renderCameraOverlay(camId))
 }
 
 const auth = useAuthStore()
@@ -869,6 +1008,7 @@ const handleCameraRegistered = () => {
 
 onMounted(async () => {
   window.addEventListener('rtsp-camera-registered', handleCameraRegistered)
+  window.addEventListener('resize', renderAllOverlays)
   document.addEventListener('fullscreenchange', handleFullscreenChange)
   const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3000'
   socket = io(backendUrl, {
@@ -933,6 +1073,7 @@ onMounted(async () => {
 
   socket.on('camera-stopped', ({ cameraId, intentional }) => {
     console.log(`Cámara detenida globalmente: ${cameraId}. Intencional: ${intentional}`);
+    clearCameraOverlay(cameraId);
     activeCameraIds.value.delete(cameraId);
     const streamObj = cameras.value.find(c => c.id === cameraId);
     if (streamObj) {
@@ -984,11 +1125,33 @@ onMounted(async () => {
       }
     }, 10000)
   })
+
+  socket.on('camera-ai-boxes', ({ cameraId, boxes }) => {
+    const camIdStr = String(cameraId)
+    if (aiBoxTimers[camIdStr]) {
+      clearTimeout(aiBoxTimers[camIdStr])
+      delete aiBoxTimers[camIdStr]
+    }
+
+    if (Array.isArray(boxes) && boxes.length > 0) {
+      liveAiBoxes[camIdStr] = boxes
+      renderCameraOverlay(camIdStr)
+      aiBoxTimers[camIdStr] = setTimeout(() => {
+        clearCameraOverlay(camIdStr)
+      }, AI_BOX_TTL_MS)
+    } else {
+      clearCameraOverlay(camIdStr)
+    }
+  })
 })
 
 onUnmounted(() => {
   window.removeEventListener('rtsp-camera-registered', handleCameraRegistered)
+  window.removeEventListener('resize', renderAllOverlays)
   document.removeEventListener('fullscreenchange', handleFullscreenChange)
+  for (const timer of Object.values(aiBoxTimers)) {
+    clearTimeout(timer)
+  }
   if (socket) socket.disconnect()
 })
 
