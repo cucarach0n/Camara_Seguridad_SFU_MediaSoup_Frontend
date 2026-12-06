@@ -34,7 +34,7 @@
       {{ error }}
     </div>
     
-    <div v-else-if="Object.keys(groupedRecordings).length === 0" class="flex-1 flex flex-col items-center justify-center bg-zinc-900/40 backdrop-blur-md border border-white/5 rounded-3xl">
+    <div v-else-if="!hasAnyRecordings" class="flex-1 flex flex-col items-center justify-center bg-zinc-900/40 backdrop-blur-md border border-white/5 rounded-3xl">
       <svg class="w-16 h-16 text-zinc-700 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
       <p class="text-zinc-500 font-medium text-lg">No hay grabaciones disponibles en el archivo.</p>
     </div>
@@ -73,7 +73,8 @@
             <div class="text-center">
               <span class="text-sm font-bold text-white capitalize block leading-tight">{{ currentMonthLabel }}</span>
               <span class="text-[10px] text-zinc-500 font-medium">
-                {{ monthActiveDaysCount }} {{ monthActiveDaysCount === 1 ? 'día con actividad' : 'días con actividad' }}
+                <template v-if="loadingMonth">Cargando mes...</template>
+                <template v-else>{{ monthActiveDaysCount }} {{ monthActiveDaysCount === 1 ? 'día con actividad' : 'días con actividad' }}</template>
               </span>
             </div>
             <button
@@ -142,7 +143,7 @@
                 type="button"
                 @click="currentRecording = src.firstClip"
                 class="w-full text-left px-3 py-2 rounded-xl border transition-colors flex items-center justify-between gap-2 cursor-pointer"
-                :class="currentRecording && resolveRecordingTrack(currentRecording).key === src.key
+                :class="currentRecording && currentRecording._track?.key === src.key
                   ? 'bg-zinc-800/80 border-white/15 text-white'
                   : 'bg-zinc-950/40 border-white/5 text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'"
               >
@@ -177,7 +178,9 @@
           ></video>
           <div v-else class="text-zinc-600 flex flex-col items-center gap-3 p-4 text-center">
             <svg class="w-16 h-16 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-            <p class="font-medium text-sm">Selecciona un fragmento en cualquiera de las pistas de la línea de tiempo</p>
+            <p class="font-medium text-sm">
+              {{ loadingDay ? 'Cargando grabaciones del día...' : 'Selecciona un fragmento en cualquiera de las pistas de la línea de tiempo' }}
+            </p>
           </div>
 
           <!-- Metadatos Flotantes (Hover) -->
@@ -185,9 +188,9 @@
             <div>
               <h4 class="text-white font-bold drop-shadow-md flex items-center gap-2">
                 <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
-                {{ resolveRecordingTrack(currentRecording).label }}
+                {{ currentRecording._track?.label || resolveRecordingTrack(currentRecording).label }}
               </h4>
-              <p class="text-teal-400 text-xs font-mono drop-shadow-md">{{ new Date(currentRecording.creado_en).toLocaleString() }}</p>
+              <p class="text-teal-400 text-xs font-mono drop-shadow-md">{{ currentRecording._fullDateTime }}</p>
             </div>
             <div class="flex gap-2 pointer-events-auto">
               <a v-if="currentRecording.subido_drive" :href="currentRecording.url_drive" target="_blank" class="w-8 h-8 flex items-center justify-center bg-blue-500/80 hover:bg-blue-500 text-white rounded-lg backdrop-blur-sm transition-colors shadow-lg" title="Ver en Google Drive">
@@ -242,7 +245,7 @@
               min="1" 
               max="24" 
               step="1" 
-              v-model="zoomLevel"
+              v-model.number="zoomLevel"
               class="w-24 sm:w-32 accent-teal-500 cursor-pointer"
               title="Ajustar zoom de la línea de tiempo"
             >
@@ -267,6 +270,10 @@
                 v-if="det.tiene_imagen || det.snapshot_ruta"
                 :src="getSnapshotUrl(det)"
                 alt="Detección"
+                loading="lazy"
+                decoding="async"
+                width="36"
+                height="24"
                 class="w-9 h-6 rounded object-cover border border-white/10 bg-black"
               />
               <div class="text-left leading-tight">
@@ -275,7 +282,7 @@
                   <span class="text-[11px] font-bold text-zinc-100">{{ translateLabel(det.clase) }}</span>
                   <span class="text-[10px] font-mono text-zinc-400">{{ Math.round(det.confianza * 100) }}%</span>
                 </div>
-                <div class="text-[10px] font-mono text-teal-400">{{ formatOffsetClock(det.segundo_offset) }} · {{ new Date(det.detectado_en).toLocaleTimeString() }}</div>
+                <div class="text-[10px] font-mono text-teal-400">{{ det._offsetLabel }} · {{ det._timeLabel }}</div>
               </div>
             </button>
           </div>
@@ -283,36 +290,43 @@
 
         <!-- Timeline Multipista -->
         <div ref="timelineContainer" class="relative shrink-0 border border-white/5 bg-zinc-950 rounded-xl overflow-x-auto custom-scrollbar">
+          <div
+            v-if="loadingDay"
+            class="absolute inset-0 z-40 bg-zinc-950/70 backdrop-blur-[1px] flex items-center justify-center gap-2 text-xs text-zinc-300 font-medium"
+          >
+            <svg class="animate-spin h-4 w-4 text-teal-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>
+            Cargando línea de tiempo...
+          </div>
+
           <div class="flex flex-col relative pb-6 pt-2" :style="{ minWidth: `max(600px, ${zoomLevel * 100}%)` }">
             
             <!-- Marcas de Horas y Minutos (Background Grid) -->
             <div class="absolute inset-y-0 left-[120px] right-2 pointer-events-none z-0 flex justify-between">
               <!-- Dividimos 24 horas en intervalos de 5 minutos: 24 * 12 = 288 intervalos (+1 para cerrar) = 289 lineas -->
-              <div v-for="i in 289" :key="'grid-'+i" class="h-full w-[1px] relative" 
-                   :class="(i-1) % 12 === 0 ? 'bg-zinc-600/80' : ((i-1) % 3 === 0 ? 'bg-zinc-700/50' : 'bg-zinc-800/30')">
+              <div v-for="tick in timelineGridTicks" :key="tick.idx" class="h-full w-[1px] relative" :class="tick.lineClass">
                 
                 <!-- Hora en punto (00, 01, 02...) siempre visible -->
-                <span v-if="(i-1) % 12 === 0" class="absolute bottom-0 -translate-x-1/2 text-[11px] font-bold font-mono text-zinc-300 drop-shadow-md bg-zinc-950/80 px-1 rounded z-10">
-                  {{ Math.floor((i-1) / 12).toString().padStart(2, '0') }}:00
+                <span v-if="tick.isHour" class="absolute bottom-0 -translate-x-1/2 text-[11px] font-bold font-mono text-zinc-300 drop-shadow-md bg-zinc-950/80 px-1 rounded z-10">
+                  {{ tick.label }}
                 </span>
                 
                 <!-- Minutos (15, 30, 45) visibles con zoom intermedio -->
-                <span v-else-if="(i-1) % 3 === 0 && zoomLevel >= 2" class="absolute bottom-5 -translate-x-1/2 text-[9px] font-mono text-zinc-500 bg-zinc-950/60 px-1 rounded">
-                  {{ Math.floor((i-1) / 12).toString().padStart(2, '0') }}:{{ (((i-1) % 12) * 5).toString().padStart(2, '0') }}
+                <span v-else-if="tick.isQuarter && zoomLevel >= 2" class="absolute bottom-5 -translate-x-1/2 text-[9px] font-mono text-zinc-500 bg-zinc-950/60 px-1 rounded">
+                  {{ tick.label }}
                 </span>
 
                 <!-- Minutos detallados (05, 10, 20...) visibles con alto zoom -->
-                <span v-else-if="zoomLevel >= 8" class="absolute bottom-8 -translate-x-1/2 text-[8px] font-mono text-zinc-600/70 bg-zinc-950/40 px-[2px] rounded">
-                  {{ Math.floor((i-1) / 12).toString().padStart(2, '0') }}:{{ (((i-1) % 12) * 5).toString().padStart(2, '0') }}
+                <span v-else-if="!tick.isQuarter && zoomLevel >= 8" class="absolute bottom-8 -translate-x-1/2 text-[8px] font-mono text-zinc-600/70 bg-zinc-950/40 px-[2px] rounded">
+                  {{ tick.label }}
                 </span>
               </div>
             </div>
 
             <!-- Pistas (Tracks) por Cámara (agrupadas por trackKey único para evitar sobreposiciones) -->
-            <div v-if="selectedDate && groupedRecordings[selectedDate]" class="relative z-10 flex flex-col gap-1 px-2">
+            <div v-if="selectedDate && dayTrackList.length > 0" class="relative z-10 flex flex-col gap-1 px-2">
               <div 
-                v-for="(track, trackKey) in groupedRecordings[selectedDate]" 
-                :key="'track-' + trackKey"
+                v-for="track in dayTrackList" 
+                :key="'track-' + track.key"
                 class="flex h-14 items-center w-full"
               >
                 <!-- Etiqueta de la Cámara -->
@@ -330,10 +344,10 @@
                 
                 <!-- Pista de 24 horas en 2 carriles independientes: puntos IA arriba, video 100% despejado abajo -->
                 <div class="flex-1 relative h-full mx-2 group">
-                  <!-- Carril Superior: Puntos de Detecciones IA (agrupados dinámicamente según zoom) -->
+                  <!-- Carril Superior: Puntos de Detecciones IA (memoizados por zoom/filtro) -->
                   <div class="absolute top-0.5 inset-x-0 h-4 z-30 pointer-events-none">
                     <button
-                      v-for="marker in getTrackMarkerClusters(track)"
+                      v-for="marker in (trackMarkerClustersMap[track.key] || [])"
                       :key="marker.key"
                       type="button"
                       @click.stop="selectDetectionFromTimeline(marker.primaryDet, track.recordings)"
@@ -347,15 +361,15 @@
                   <!-- Carril Inferior: Fondo de la pista de video -->
                   <div class="absolute top-5 bottom-1.5 inset-x-0 bg-white/[0.02] rounded border border-white/5 transition-colors group-hover:bg-white/[0.04]"></div>
                   
-                  <!-- Bloques de Grabación (100% despejados y clickeables) -->
+                  <!-- Bloques de Grabación (100% despejados y clickeables, posiciones precalculadas) -->
                   <div 
                     v-for="g in track.recordings" 
                     :key="g.id"
                     @click="currentRecording = g"
-                    class="absolute top-[22px] bottom-2 rounded-sm cursor-pointer transition-all duration-200 border shadow-sm min-w-[4px]"
+                    class="absolute top-[22px] bottom-2 rounded-sm cursor-pointer transition-colors duration-150 border shadow-sm min-w-[4px]"
                     :class="currentRecording?.id === g.id ? 'bg-teal-500 border-teal-300 z-20 shadow-[0_0_12px_rgba(20,184,166,0.8)] scale-y-110' : 'bg-rose-500/80 border-rose-400/50 hover:bg-rose-400 z-10 hover:z-20 hover:scale-y-105'"
-                    :style="{ left: getLeftPercent(g) + '%', width: getWidthPercent(g) + '%' }"
-                    :title="`${track.label} · ${new Date(g.creado_en).toLocaleTimeString()} (${formatTime(g.duracion_segundos)})`"
+                    :style="{ left: g._leftPercent + '%', width: g._widthPercent + '%' }"
+                    :title="g._title"
                   ></div>
                 </div>
               </div>
@@ -394,11 +408,45 @@
 </style>
 
 <script setup>
-import { ref, computed, onMounted, watch, nextTick } from 'vue'
+import { ref, shallowRef, computed, onMounted, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { http } from '../api/http'
 import { useAuthStore } from '../stores/auth.store'
 import GeminiChatDrawer from '../components/GeminiChatDrawer.vue'
+
+const DAY_DETECTIONS_LIMIT = 1000
+const SECONDS_IN_DAY = 24 * 60 * 60
+
+// Formateadores compartidos (evita instanciar Intl en cada iteración de render)
+const timeFormatter = new Intl.DateTimeFormat(undefined, {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+})
+const dateTimeFormatter = new Intl.DateTimeFormat(undefined, {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+})
+const monthFormatter = new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric' })
+
+// Grilla de 24h precalculada una sola vez (289 marcas cada 5 minutos)
+const timelineGridTicks = Array.from({ length: 289 }, (_, idx) => {
+  const isHour = idx % 12 === 0
+  const isQuarter = idx % 3 === 0
+  const hh = String(Math.floor(idx / 12)).padStart(2, '0')
+  const mm = String((idx % 12) * 5).padStart(2, '0')
+  return {
+    idx,
+    isHour,
+    isQuarter,
+    label: `${hh}:${mm}`,
+    lineClass: isHour ? 'bg-zinc-600/80' : (isQuarter ? 'bg-zinc-700/50' : 'bg-zinc-800/30'),
+  }
+})
 
 const route = useRoute()
 const authStore = useAuthStore()
@@ -407,23 +455,40 @@ const chatOpen = ref(false)
 const openDetectionImage = (id) => {
   window.open(`${backendBaseUrl}/api/detecciones/imagen/${id}?token=${authStore.token}`, '_blank')
 }
-const grabaciones = ref([])
+
 const loading = ref(true)
+const loadingMonth = ref(false)
+const loadingDay = ref(false)
 const error = ref('')
 
-const groupedRecordings = ref({}) // { 'YYYY-MM-DD': { [trackKey]: { key, baseName, label, deleted, transmisionId, recordings } } }
+// Calendario liviano por mes: { 'YYYY-MM': { 'YYYY-MM-DD': { clipsCount, sourcesCount } } }
+const monthSummaries = shallowRef({})
+const latestDate = ref(null)
+
+// Cachés en memoria no reactivas por día (evitan re-descargar al navegar entre fechas)
+const dayRecordingsCache = new Map() // dateStr -> EnrichedRecording[]
+const dayDetectionsCache = new Map() // dateStr -> { items: EnrichedDetection[], truncated: boolean }
+
+// Estado reactivo superficial del día activo
+const dayTracks = shallowRef({}) // { [trackKey]: { key, baseName, label, deleted, transmisionId, recordings } }
 const selectedDate = ref(null)
-const currentRecording = ref(null)
+const currentRecording = shallowRef(null)
 const videoPlayer = ref(null)
 const zoomLevel = ref(1)
 const timelineContainer = ref(null)
 
 // Estado de detecciones IA (YOLO)
-const dayDetections = ref([])
-const clipDetections = ref([])
+const dayDetections = shallowRef([])
+const dayDetectionsTruncated = ref(false)
+const clipDetections = shallowRef([])
 const selectedCategory = ref('all')
 const activeDetectionId = ref(null)
 const pendingSeekSeconds = ref(null)
+
+// Control de concurrencia para evitar condiciones de carrera al cambiar rápido de día/clip
+let activeDayRequestSeq = 0
+let activeDetDayRequestSeq = 0
+let activeClipDetRequestSeq = 0
 
 const categoryFilters = [
   { value: 'all', label: 'Todos', dotClass: '', activeClass: 'bg-zinc-800 text-white border-white/20' },
@@ -465,11 +530,12 @@ const getCategoryMarkerColor = (cat) => {
 }
 
 const getClusterMarkerClass = (marker) => {
+  const isActive = activeDetectionId.value !== null && marker.detIds.has(activeDetectionId.value)
   const classes = [
     getCategoryMarkerColor(marker.primaryDet.categoria),
     marker.count > 1 ? 'w-2.5 h-2.5' : 'w-2 h-2',
   ]
-  if (marker.isActive) {
+  if (isActive) {
     classes.push('scale-150 ring-2 ring-white z-40')
   } else if (marker.hasHighRisk) {
     classes.push('ring-2 ring-red-500 shadow-[0_0_8px_rgba(239,68,68,0.85)] z-30')
@@ -484,98 +550,44 @@ const getClusterMarkerClass = (marker) => {
 
 const RISK_PRIORITY = { critico: 4, alto: 3, medio: 2, bajo: 1 }
 
-/**
- * Agrupa marcadores IA de una pista por proximidad horizontal según zoomLevel (Opción B).
- * Al acercar el zoom, los grupos se despliegan automáticamente en puntos individuales.
- */
-const getTrackMarkerClusters = (track) => {
-  const dets = getDetectionsForTrack(track)
-  if (dets.length === 0) return []
-
-  const itemsWithPos = dets
-    .map((det) => ({ det, pos: getDetectionLeftPercent(det) }))
-    .sort((a, b) => a.pos - b.pos)
-
-  const threshold = 0.65 / Math.max(1, Number(zoomLevel.value) || 1)
-  const rawClusters = []
-
-  for (const entry of itemsWithPos) {
-    const last = rawClusters[rawClusters.length - 1]
-    if (last && entry.pos - last.startPos <= threshold) {
-      last.entries.push(entry)
-      last.endPos = entry.pos
-    } else {
-      rawClusters.push({
-        startPos: entry.pos,
-        endPos: entry.pos,
-        entries: [entry],
-      })
-    }
-  }
-
-  return rawClusters.map((c) => {
-    const items = c.entries.map((e) => e.det)
-    const count = items.length
-    const hasHighRisk = items.some((d) => d.gemini_riesgo === 'alto' || d.gemini_riesgo === 'critico')
-    const allFalseAlarms = items.every((d) => d.gemini_falsa_alarma === true)
-    const isActive = items.some((d) => d.id === activeDetectionId.value)
-
-    // Priorizar el evento de mayor riesgo Gemini (y que no sea falsa alarma) al hacer clic
-    let primaryDet = items[0]
-    let bestRank = -1
-    for (const d of items) {
-      const rank = (d.gemini_falsa_alarma === true ? 0 : 10) + (RISK_PRIORITY[d.gemini_riesgo] || 0)
-      if (rank > bestRank) {
-        bestRank = rank
-        primaryDet = d
-      }
-    }
-
-    let tooltip = ''
-    if (count === 1) {
-      const d = primaryDet
-      const timeStr = new Date(d.detectado_en).toLocaleTimeString()
-      const riskStr = d.gemini_riesgo ? ` · Riesgo ${d.gemini_riesgo}` : ''
-      const summaryStr = d.gemini_resumen ? ` — ${d.gemini_resumen}` : ''
-      tooltip = `${translateLabel(d.clase)} (${Math.round(d.confianza * 100)}%) · ${timeStr}${riskStr}${summaryStr}`
-    } else {
-      const firstTime = new Date(items[0].detectado_en).toLocaleTimeString()
-      const lastTime = new Date(items[items.length - 1].detectado_en).toLocaleTimeString()
-      const riskNote = hasHighRisk ? ' · ⚠ Alerta de riesgo' : ''
-      tooltip = `${count} detecciones (${firstTime} – ${lastTime})${riskNote} · Clic para saltar`
-    }
-
-    return {
-      key: `cluster-${items[0].id}-${count}`,
-      leftPercent: (c.startPos + c.endPos) / 2,
-      count,
-      primaryDet,
-      hasHighRisk,
-      allFalseAlarms,
-      isActive,
-      tooltip,
-    }
-  })
+const formatLocalDateKey = (d) => {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-const dayCategoryCounts = computed(() => {
-  const counts = { all: dayDetections.value.length, persona: 0, animal: 0, vehiculo: 0 }
-  for (const d of dayDetections.value) {
-    if (counts[d.categoria] !== undefined) counts[d.categoria]++
-  }
-  return counts
-})
+const formatOffsetClock = (sec) => {
+  const s = Math.max(0, Number(sec) || 0)
+  const m = Math.floor(s / 60)
+  const r = s % 60
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`
+}
 
-const filteredClipDetections = computed(() => {
-  if (selectedCategory.value === 'all') return clipDetections.value
-  return clipDetections.value.filter((d) => d.categoria === selectedCategory.value)
-})
+const formatBytes = (bytes) => {
+  if (!bytes) return 'N/A'
+  if (bytes === 0) return '0 B'
+  const k = 1024
+  const sizes = ['B', 'KB', 'MB', 'GB']
+  const i = Math.floor(Math.log(bytes) / Math.log(k))
+  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
+}
+
+const formatTime = (seconds) => {
+  if (seconds === null || seconds === undefined) return 'N/A'
+  if (seconds === 0) return 'Desconocida'
+  const h = Math.floor(seconds / 3600)
+  const m = Math.floor((seconds % 3600) / 60)
+  const s = seconds % 60
+  if (h > 0) return `${h}h ${m}m ${s}s`
+  if (m > 0) return `${m}m ${s}s`
+  return `${s}s`
+}
+
+const formatDate = (dateStr) => {
+  const [year, month, day] = dateStr.split('-')
+  return `${day}/${month}/${year}`
+}
 
 /**
  * Resuelve la pista única de una grabación evitando mezclar cámaras eliminadas o nombres repetidos.
- * - Cámaras activas o soft-deleted: agrupadas por `cam_<transmision_id>`.
- * - Grabaciones huérfanas antiguas (transmision_id === null): rescatadas por ID desde `nombre_archivo`.
- * - Grabaciones de webcam: agrupadas por `web_user_<user_id>`.
  */
 const resolveRecordingTrack = (g) => {
   if (!g) {
@@ -621,60 +633,299 @@ const resolveRecordingTrack = (g) => {
   }
 }
 
-const getDetectionsForTrack = (track) => {
-  return dayDetections.value.filter((d) => {
-    if (selectedCategory.value !== 'all' && d.categoria !== selectedCategory.value) return false
-    if (track.transmisionId != null && d.transmision_id != null) {
-      return Number(d.transmision_id) === Number(track.transmisionId)
+/**
+ * Precalcula timestamps, posiciones porcentuales y etiquetas una sola vez por grabación.
+ */
+const enrichRecordings = (rawList) => {
+  if (!Array.isArray(rawList) || rawList.length === 0) return []
+  const enriched = rawList.map((g) => {
+    const d = new Date(g.creado_en)
+    const ts = d.getTime()
+    const secondsFromMidnight = d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds()
+    const leftPercent = (secondsFromMidnight / SECONDS_IN_DAY) * 100
+    const dur = g.duracion_segundos && g.duracion_segundos > 0 ? g.duracion_segundos : 60
+    const rawWidth = (dur / SECONDS_IN_DAY) * 100
+    const widthPercent = Math.min(rawWidth, Math.max(0.01, 100 - leftPercent))
+    const trackInfo = resolveRecordingTrack(g)
+    const timeLabel = timeFormatter.format(d)
+
+    return {
+      ...g,
+      _ts: ts,
+      _leftPercent: leftPercent,
+      _widthPercent: widthPercent,
+      _timeLabel: timeLabel,
+      _fullDateTime: dateTimeFormatter.format(d),
+      _track: trackInfo,
+      _title: `${trackInfo.label} · ${timeLabel} (${formatTime(g.duracion_segundos)})`,
     }
-    const detCamName = d.transmision_nombre || 'Transmisión Web'
-    return detCamName === track.baseName
+  })
+
+  // Orden cronológico ascendente usando timestamp numérico (sin crear Date en .sort)
+  enriched.sort((a, b) => a._ts - b._ts)
+  return enriched
+}
+
+const buildDayTracksMap = (enrichedList) => {
+  const tracks = {}
+  for (const g of enrichedList) {
+    const trackInfo = g._track
+    if (!tracks[trackInfo.key]) {
+      tracks[trackInfo.key] = {
+        ...trackInfo,
+        recordings: [],
+      }
+    }
+    tracks[trackInfo.key].recordings.push(g)
+  }
+  return tracks
+}
+
+const enrichDetections = (rawList) => {
+  if (!Array.isArray(rawList) || rawList.length === 0) return []
+  return rawList.map((det) => {
+    const d = new Date(det.detectado_en)
+    const ts = d.getTime()
+    const secondsFromMidnight = d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds()
+    return {
+      ...det,
+      _ts: ts,
+      _leftPercent: (secondsFromMidnight / SECONDS_IN_DAY) * 100,
+      _timeLabel: timeFormatter.format(d),
+      _offsetLabel: formatOffsetClock(det.segundo_offset),
+    }
   })
 }
 
-const getDetectionLeftPercent = (det) => {
-  const date = new Date(det.detectado_en)
-  const totalSecondsInDay = 24 * 60 * 60
-  const secondsFromMidnight = date.getHours() * 3600 + date.getMinutes() * 60 + date.getSeconds()
-  return (secondsFromMidnight / totalSecondsInDay) * 100
-}
+const dayTrackList = computed(() => Object.values(dayTracks.value))
+
+const hasAnyRecordings = computed(() => {
+  return Boolean(latestDate.value) || dayTrackList.value.length > 0
+})
+
+/**
+ * Memoiza los clusters de marcadores IA de todas las pistas del día actual.
+ * Solo recalcula cuando cambian dayTracks, dayDetections, selectedCategory o zoomLevel.
+ */
+const trackMarkerClustersMap = computed(() => {
+  const tracks = dayTrackList.value
+  const allDets = dayDetections.value
+  const result = {}
+  if (tracks.length === 0 || allDets.length === 0) return result
+
+  const catFilter = selectedCategory.value
+  const threshold = 0.65 / Math.max(1, Number(zoomLevel.value) || 1)
+
+  // Agrupar detecciones por transmisionId y por nombre en un solo recorrido O(D)
+  const byTransmisionId = new Map()
+  const byCamName = new Map()
+  for (const d of allDets) {
+    if (catFilter !== 'all' && d.categoria !== catFilter) continue
+    if (d.transmision_id != null) {
+      const tid = Number(d.transmision_id)
+      let arr = byTransmisionId.get(tid)
+      if (!arr) {
+        arr = []
+        byTransmisionId.set(tid, arr)
+      }
+      arr.push(d)
+    } else {
+      const cname = d.transmision_nombre || 'Transmisión Web'
+      let arr = byCamName.get(cname)
+      if (!arr) {
+        arr = []
+        byCamName.set(cname, arr)
+      }
+      arr.push(d)
+    }
+  }
+
+  for (const track of tracks) {
+    const dets = track.transmisionId != null
+      ? (byTransmisionId.get(Number(track.transmisionId)) || [])
+      : (byCamName.get(track.baseName) || [])
+
+    if (dets.length === 0) {
+      result[track.key] = []
+      continue
+    }
+
+    const sorted = [...dets].sort((a, b) => a._leftPercent - b._leftPercent)
+    const rawClusters = []
+
+    for (const det of sorted) {
+      const pos = det._leftPercent
+      const last = rawClusters[rawClusters.length - 1]
+      if (last && pos - last.startPos <= threshold) {
+        last.items.push(det)
+        last.endPos = pos
+      } else {
+        rawClusters.push({
+          startPos: pos,
+          endPos: pos,
+          items: [det],
+        })
+      }
+    }
+
+    result[track.key] = rawClusters.map((c) => {
+      const items = c.items
+      const count = items.length
+      let hasHighRisk = false
+      let allFalseAlarms = true
+      const detIds = new Set()
+
+      let primaryDet = items[0]
+      let bestRank = -1
+      for (const d of items) {
+        detIds.add(d.id)
+        if (d.gemini_riesgo === 'alto' || d.gemini_riesgo === 'critico') hasHighRisk = true
+        if (d.gemini_falsa_alarma !== true) allFalseAlarms = false
+        const rank = (d.gemini_falsa_alarma === true ? 0 : 10) + (RISK_PRIORITY[d.gemini_riesgo] || 0)
+        if (rank > bestRank) {
+          bestRank = rank
+          primaryDet = d
+        }
+      }
+
+      let tooltip = ''
+      if (count === 1) {
+        const d = primaryDet
+        const riskStr = d.gemini_riesgo ? ` · Riesgo ${d.gemini_riesgo}` : ''
+        const summaryStr = d.gemini_resumen ? ` — ${d.gemini_resumen}` : ''
+        tooltip = `${translateLabel(d.clase)} (${Math.round(d.confianza * 100)}%) · ${d._timeLabel}${riskStr}${summaryStr}`
+      } else {
+        const firstTime = items[0]._timeLabel
+        const lastTime = items[items.length - 1]._timeLabel
+        const riskNote = hasHighRisk ? ' · ⚠ Alerta de riesgo' : ''
+        tooltip = `${count} detecciones (${firstTime} – ${lastTime})${riskNote} · Clic para saltar`
+      }
+
+      return {
+        key: `cluster-${items[0].id}-${count}`,
+        leftPercent: (c.startPos + c.endPos) / 2,
+        count,
+        primaryDet,
+        detIds,
+        hasHighRisk,
+        allFalseAlarms,
+        tooltip,
+      }
+    })
+  }
+
+  return result
+})
+
+const dayCategoryCounts = computed(() => {
+  const counts = { all: dayDetections.value.length, persona: 0, animal: 0, vehiculo: 0 }
+  for (const d of dayDetections.value) {
+    if (counts[d.categoria] !== undefined) counts[d.categoria]++
+  }
+  return counts
+})
+
+const filteredClipDetections = computed(() => {
+  if (selectedCategory.value === 'all') return clipDetections.value
+  return clipDetections.value.filter((d) => d.categoria === selectedCategory.value)
+})
 
 const getSnapshotUrl = (det) => {
   if (!det || !det.id) return ''
-  const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3000'
-  return `${backendUrl}/api/detecciones/imagen/${det.id}?token=${authStore.token}`
+  return `${backendBaseUrl}/api/detecciones/imagen/${det.id}?thumb=1&token=${authStore.token}`
 }
 
-const formatOffsetClock = (sec) => {
-  const s = Math.max(0, Number(sec) || 0)
-  const m = Math.floor(s / 60)
-  const r = s % 60
-  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`
+const getVideoUrl = (g) => {
+  if (!g || !g.id) return ''
+  return `${backendBaseUrl}/api/grabaciones/stream/${g.id}?token=${authStore.token}`
 }
 
-const fetchDayDetections = async (dateStr) => {
-  if (!dateStr) {
-    dayDetections.value = []
-    return
-  }
-  try {
-    const res = await http.get('/detecciones', { params: { fecha: dateStr } })
-    dayDetections.value = Array.isArray(res.data) ? res.data : []
-  } catch {
-    dayDetections.value = []
-  }
+/**
+ * Deriva localmente las detecciones del clip desde dayDetections (evita petición redundante GET /detecciones/grabacion/:id).
+ */
+const deriveClipDetectionsFromDay = (rec) => {
+  if (!rec) return []
+  const all = dayDetections.value
+  if (all.length === 0) return []
+
+  const byGrab = all.filter((d) => d.grabacion_id !== null && Number(d.grabacion_id) === Number(rec.id))
+  if (byGrab.length > 0) return byGrab
+
+  // Respaldo por ventana temporal si alguna detección no estaba vinculada por grabacion_id
+  const recTid = rec.transmision_id != null ? Number(rec.transmision_id) : rec._track?.transmisionId
+  if (recTid == null) return []
+  const start = rec._ts
+  const dur = Math.max(1, Number(rec.duracion_segundos) || 900)
+  const end = start + (dur + 2) * 1000
+
+  return all
+    .filter((d) => d.transmision_id != null && Number(d.transmision_id) === recTid && d._ts >= start && d._ts <= end)
+    .map((d) => {
+      if (d.segundo_offset !== null && d.segundo_offset !== undefined) return d
+      const offset = Math.max(0, Math.floor((d._ts - start) / 1000))
+      return { ...d, segundo_offset: offset, _offsetLabel: formatOffsetClock(offset) }
+    })
 }
 
-const fetchClipDetections = async (rec) => {
+const updateClipDetections = async (rec) => {
+  const reqSeq = ++activeClipDetRequestSeq
   if (!rec?.id) {
     clipDetections.value = []
     return
   }
+
+  // Si dayDetections del día ya está completo (< límite), derivar en memoria sin petición extra
+  if (!dayDetectionsTruncated.value) {
+    clipDetections.value = deriveClipDetectionsFromDay(rec)
+    return
+  }
+
   try {
     const res = await http.get(`/detecciones/grabacion/${rec.id}`)
-    clipDetections.value = Array.isArray(res.data) ? res.data : []
+    if (reqSeq !== activeClipDetRequestSeq) return
+    clipDetections.value = enrichDetections(Array.isArray(res.data) ? res.data : [])
   } catch {
+    if (reqSeq !== activeClipDetRequestSeq) return
     clipDetections.value = []
+  }
+}
+
+const fetchDayDetections = async (dateStr) => {
+  const reqSeq = ++activeDetDayRequestSeq
+  if (!dateStr) {
+    dayDetections.value = []
+    dayDetectionsTruncated.value = false
+    clipDetections.value = []
+    return
+  }
+
+  const cached = dayDetectionsCache.get(dateStr)
+  if (cached) {
+    dayDetections.value = cached.items
+    dayDetectionsTruncated.value = cached.truncated
+    if (currentRecording.value) {
+      updateClipDetections(currentRecording.value)
+    }
+    return
+  }
+
+  try {
+    const res = await http.get('/detecciones', {
+      params: { fecha: dateStr, fields: 'timeline', limit: DAY_DETECTIONS_LIMIT },
+    })
+    if (reqSeq !== activeDetDayRequestSeq) return
+    const items = enrichDetections(Array.isArray(res.data) ? res.data : [])
+    const truncated = items.length >= DAY_DETECTIONS_LIMIT
+    dayDetectionsCache.set(dateStr, { items, truncated })
+    dayDetections.value = items
+    dayDetectionsTruncated.value = truncated
+    if (currentRecording.value) {
+      updateClipDetections(currentRecording.value)
+    }
+  } catch {
+    if (reqSeq !== activeDetDayRequestSeq) return
+    dayDetections.value = []
+    dayDetectionsTruncated.value = false
   }
 }
 
@@ -691,11 +942,11 @@ const jumpToDetection = (det) => {
 
 const selectDetectionFromTimeline = (det, trackRecordings) => {
   activeDetectionId.value = det.id
-  let targetRec = det.grabacion_id ? trackRecordings.find((r) => r.id === det.grabacion_id) : null
+  let targetRec = det.grabacion_id ? trackRecordings.find((r) => Number(r.id) === Number(det.grabacion_id)) : null
   if (!targetRec) {
-    const detTs = new Date(det.detectado_en).getTime()
+    const detTs = det._ts ?? new Date(det.detectado_en).getTime()
     targetRec = trackRecordings.find((r) => {
-      const start = new Date(r.creado_en).getTime()
+      const start = r._ts
       const end = start + ((r.duracion_segundos || 900) + 2) * 1000
       return detTs >= start && detTs <= end
     })
@@ -704,7 +955,7 @@ const selectDetectionFromTimeline = (det, trackRecordings) => {
 
   const offset = det.segundo_offset != null
     ? Math.max(0, Number(det.segundo_offset))
-    : Math.max(0, Math.floor((new Date(det.detectado_en).getTime() - new Date(targetRec.creado_en).getTime()) / 1000))
+    : Math.max(0, Math.floor(((det._ts ?? new Date(det.detectado_en).getTime()) - targetRec._ts) / 1000))
 
   if (currentRecording.value?.id === targetRec.id) {
     jumpToDetection({ ...det, segundo_offset: offset })
@@ -720,10 +971,12 @@ const calendarYear = ref(now.getFullYear())
 const calendarMonth = ref(now.getMonth()) // 0 - 11
 const weekDays = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do']
 
+const currentMonthKey = computed(() => {
+  return `${calendarYear.value}-${String(calendarMonth.value + 1).padStart(2, '0')}`
+})
+
 const currentMonthLabel = computed(() => {
-  return new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric' }).format(
-    new Date(calendarYear.value, calendarMonth.value, 1)
-  )
+  return monthFormatter.format(new Date(calendarYear.value, calendarMonth.value, 1))
 })
 
 const leadingEmptyDays = computed(() => {
@@ -731,46 +984,41 @@ const leadingEmptyDays = computed(() => {
   return (firstDay + 6) % 7 // Lunes = 0 ... Domingo = 6
 })
 
+const todayDateStr = formatLocalDateKey(now)
+
 const calendarDays = computed(() => {
   const year = calendarYear.value
   const month = calendarMonth.value
   const daysInMonth = new Date(year, month + 1, 0).getDate()
-  const today = new Date()
-  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+  const monthMap = monthSummaries.value[currentMonthKey.value] || {}
 
   const days = []
   for (let d = 1; d <= daysInMonth; d++) {
     const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
-    const tracks = groupedRecordings.value[dateStr]
-    const sourcesCount = tracks ? Object.keys(tracks).length : 0
-    const clipsCount = tracks ? Object.values(tracks).reduce((acc, t) => acc + t.recordings.length, 0) : 0
+    const summary = monthMap[dateStr]
+    const sourcesCount = summary ? summary.sourcesCount : 0
+    const clipsCount = summary ? summary.clipsCount : 0
 
     days.push({
       dayNumber: d,
       dateStr,
-      hasRecordings: sourcesCount > 0,
+      hasRecordings: clipsCount > 0,
       sourcesCount,
       clipsCount,
-      isToday: dateStr === todayStr
+      isToday: dateStr === todayDateStr,
     })
   }
   return days
 })
 
 const monthActiveDaysCount = computed(() => {
-  return calendarDays.value.filter(d => d.hasRecordings).length
-})
-
-const latestDate = computed(() => {
-  const dates = Object.keys(groupedRecordings.value).sort((a, b) => new Date(b) - new Date(a))
-  return dates.length > 0 ? dates[0] : null
+  return calendarDays.value.filter((d) => d.hasRecordings).length
 })
 
 const selectedDaySummary = computed(() => {
-  if (!selectedDate.value || !groupedRecordings.value[selectedDate.value]) return null
-  const tracks = groupedRecordings.value[selectedDate.value]
+  if (!selectedDate.value || dayTrackList.value.length === 0) return null
   let totalClips = 0
-  const sources = Object.values(tracks).map((track) => {
+  const sources = dayTrackList.value.map((track) => {
     totalClips += track.recordings.length
     return {
       key: track.key,
@@ -783,6 +1031,133 @@ const selectedDaySummary = computed(() => {
   return { sources, totalClips }
 })
 
+const storeMonthSummary = (monthKey, daysArr) => {
+  if (!monthKey) return
+  const dayMap = {}
+  for (const item of daysArr || []) {
+    if (item?.fecha) {
+      dayMap[item.fecha] = {
+        clipsCount: Number(item.clipsCount) || 0,
+        sourcesCount: Number(item.sourcesCount) || 0,
+      }
+    }
+  }
+  monthSummaries.value = {
+    ...monthSummaries.value,
+    [monthKey]: dayMap,
+  }
+}
+
+const fetchMonthSummary = async (monthKey = '', { includeLatest = false, force = false } = {}) => {
+  if (!force && !includeLatest && monthKey && monthSummaries.value[monthKey]) {
+    return {
+      latestDate: latestDate.value,
+      month: monthKey,
+      days: monthSummaries.value[monthKey],
+    }
+  }
+
+  loadingMonth.value = true
+  try {
+    const params = {}
+    if (monthKey) params.mes = monthKey
+    if (includeLatest) params.includeLatest = 1
+
+    const res = await http.get('/grabaciones/calendario', { params })
+    const data = res.data || {}
+
+    if (data.latestDate !== undefined) {
+      latestDate.value = data.latestDate
+    }
+    const resolvedMonth = data.month || monthKey
+    if (resolvedMonth) {
+      storeMonthSummary(resolvedMonth, data.days)
+    }
+
+    if (includeLatest && data.latestDate && Array.isArray(data.recordings)) {
+      dayRecordingsCache.set(data.latestDate, enrichRecordings(data.recordings))
+    }
+
+    return data
+  } finally {
+    loadingMonth.value = false
+  }
+}
+
+const fetchDayRecordings = async (dateStr, force = false) => {
+  if (!dateStr) return []
+  if (!force && dayRecordingsCache.has(dateStr)) {
+    return dayRecordingsCache.get(dateStr)
+  }
+  const res = await http.get('/grabaciones', { params: { fecha: dateStr } })
+  const enriched = enrichRecordings(Array.isArray(res.data) ? res.data : [])
+  dayRecordingsCache.set(dateStr, enriched)
+  return enriched
+}
+
+const syncCalendarToDate = (dateStr) => {
+  if (!dateStr) return
+  const [year, month] = dateStr.split('-').map(Number)
+  calendarYear.value = year
+  calendarMonth.value = month - 1
+}
+
+const selectDate = async (dateStr, syncCalendar = false, preferredRecordingId = null) => {
+  const reqSeq = ++activeDayRequestSeq
+  selectedDate.value = dateStr
+  activeDetectionId.value = null
+
+  if (syncCalendar && dateStr) {
+    syncCalendarToDate(dateStr)
+    const monthKey = dateStr.slice(0, 7)
+    if (!monthSummaries.value[monthKey]) {
+      fetchMonthSummary(monthKey).catch(() => {})
+    }
+  }
+
+  if (!dateStr) {
+    dayTracks.value = {}
+    currentRecording.value = null
+    return
+  }
+
+  // Cargar detecciones del día en paralelo con las grabaciones del día
+  fetchDayDetections(dateStr)
+
+  const hasCached = dayRecordingsCache.has(dateStr)
+  if (!hasCached) {
+    loadingDay.value = true
+  }
+
+  try {
+    const recordings = await fetchDayRecordings(dateStr)
+    if (reqSeq !== activeDayRequestSeq) return
+
+    const tracksMap = buildDayTracksMap(recordings)
+    dayTracks.value = tracksMap
+
+    let nextRec = null
+    if (preferredRecordingId) {
+      nextRec = recordings.find((r) => Number(r.id) === Number(preferredRecordingId)) || null
+    }
+    if (!nextRec) {
+      const firstTrack = Object.values(tracksMap)[0]
+      if (firstTrack && firstTrack.recordings.length > 0) {
+        // Mantener autoplay del último clip de la primera pista del día
+        nextRec = firstTrack.recordings[firstTrack.recordings.length - 1]
+      }
+    }
+    currentRecording.value = nextRec
+  } catch (err) {
+    if (reqSeq !== activeDayRequestSeq) return
+    error.value = 'No se pudieron cargar las grabaciones del día seleccionado'
+  } finally {
+    if (reqSeq === activeDayRequestSeq) {
+      loadingDay.value = false
+    }
+  }
+}
+
 const prevMonth = () => {
   if (calendarMonth.value === 0) {
     calendarMonth.value = 11
@@ -790,6 +1165,7 @@ const prevMonth = () => {
   } else {
     calendarMonth.value -= 1
   }
+  fetchMonthSummary(currentMonthKey.value).catch(() => {})
 }
 
 const nextMonth = () => {
@@ -799,6 +1175,7 @@ const nextMonth = () => {
   } else {
     calendarMonth.value += 1
   }
+  fetchMonthSummary(currentMonthKey.value).catch(() => {})
 }
 
 const goToLatestDate = () => {
@@ -807,85 +1184,125 @@ const goToLatestDate = () => {
   }
 }
 
-watch(zoomLevel, (newZoom, oldZoom) => {
+const openDeepLinkedRecording = async (grabId, seekSec = 0) => {
+  const res = await http.get(`/grabaciones/${grabId}`)
+  const targetRaw = res.data
+  if (!targetRaw || !targetRaw.creado_en) return false
+
+  const dateStr = formatLocalDateKey(new Date(targetRaw.creado_en))
+  const monthKey = dateStr.slice(0, 7)
+  syncCalendarToDate(dateStr)
+
+  if (seekSec > 0) {
+    pendingSeekSeconds.value = seekSec
+  }
+
+  await Promise.all([
+    fetchMonthSummary(monthKey).catch(() => {}),
+    selectDate(dateStr, false, grabId),
+  ])
+  return true
+}
+
+watch(zoomLevel, () => {
   if (!timelineContainer.value) return
   
   const el = timelineContainer.value
-  let centerPercent;
+  let centerPercent
 
   if (currentRecording.value) {
-    // Si hay un video seleccionado, forzamos el centro en ese video
-    const leftP = getLeftPercent(currentRecording.value)
-    const widthP = getWidthPercent(currentRecording.value)
+    const leftP = currentRecording.value._leftPercent
+    const widthP = currentRecording.value._widthPercent
     centerPercent = (leftP + widthP / 2) / 100
   } else {
-    // Si no, mantenemos el centro de lo que el usuario estaba mirando
     const scrollCenterPx = el.scrollLeft + el.clientWidth / 2
     centerPercent = scrollCenterPx / el.scrollWidth
   }
   
-  // Al quitar la transición CSS, el ancho cambia inmediatamente en el siguiente tick del DOM
   nextTick(() => {
+    if (!timelineContainer.value) return
     el.scrollLeft = (centerPercent * el.scrollWidth) - (el.clientWidth / 2)
   })
 })
 
-watch(selectedDate, (newDate) => {
-  fetchDayDetections(newDate)
-})
+const syncPlayerAndTimelineScroll = (rec) => {
+  if (!rec) return
 
-watch(currentRecording, (newRec) => {
-  fetchClipDetections(newRec)
-  if (!newRec || !timelineContainer.value) return
-  
-  const el = timelineContainer.value
-  const leftP = getLeftPercent(newRec)
-  const widthP = getWidthPercent(newRec)
-  const centerPercent = (leftP + widthP / 2) / 100
-  
-  // Auto-scroll suave para centrar el video cuando se selecciona
-  el.scrollTo({
-    left: (centerPercent * el.scrollWidth) - (el.clientWidth / 2),
-    behavior: 'smooth'
-  })
+  if (timelineContainer.value) {
+    const el = timelineContainer.value
+    const leftP = rec._leftPercent
+    const widthP = rec._widthPercent
+    const centerPercent = (leftP + widthP / 2) / 100
+    el.scrollTo({
+      left: (centerPercent * el.scrollWidth) - (el.clientWidth / 2),
+      behavior: 'smooth',
+    })
+  }
 
-  if (pendingSeekSeconds.value !== null) {
+  if (pendingSeekSeconds.value !== null && videoPlayer.value) {
     const targetSec = pendingSeekSeconds.value
     pendingSeekSeconds.value = null
-    nextTick(() => {
-      const player = videoPlayer.value
-      if (!player) return
-      const applySeek = () => {
-        player.currentTime = targetSec
-        player.play().catch(() => {})
-      }
-      if (player.readyState >= 1) {
-        applySeek()
-      } else {
-        player.addEventListener('loadedmetadata', applySeek, { once: true })
-      }
-    })
+    const player = videoPlayer.value
+    const applySeek = () => {
+      player.currentTime = targetSec
+      player.play().catch(() => {})
+    }
+    if (player.readyState >= 1) {
+      applySeek()
+    } else {
+      player.addEventListener('loadedmetadata', applySeek, { once: true })
+    }
+  }
+}
+
+watch(currentRecording, async (newRec) => {
+  updateClipDetections(newRec)
+  if (!newRec) return
+  await nextTick()
+  syncPlayerAndTimelineScroll(newRec)
+})
+
+watch(loading, async (isLoading) => {
+  if (!isLoading && currentRecording.value) {
+    await nextTick()
+    syncPlayerAndTimelineScroll(currentRecording.value)
   }
 })
 
+// Soportar navegación directa desde GeminiChatDrawer estando ya en /grabaciones
+watch(
+  () => [route.query.grabacionId, route.query.t],
+  async ([newGrabId, newT], [oldGrabId, oldT]) => {
+    if (!newGrabId || (newGrabId === oldGrabId && newT === oldT)) return
+    const targetGrabId = Number(newGrabId)
+    if (!targetGrabId) return
+    const seekSec = Math.max(0, Number(newT) || 0)
+    try {
+      await openDeepLinkedRecording(targetGrabId, seekSec)
+    } catch {}
+  },
+)
+
 onMounted(async () => {
   try {
-    const res = await http.get('/grabaciones')
-    grabaciones.value = res.data
-    processRecordings()
-
-    // Soporte de enlace directo desde Galería (/grabaciones?grabacionId=X&t=Y)
     const targetGrabId = Number(route.query.grabacionId)
+    const seekSec = Math.max(0, Number(route.query.t) || 0)
+
     if (targetGrabId) {
-      const targetRec = grabaciones.value.find((g) => Number(g.id) === targetGrabId)
-      if (targetRec) {
-        const d = new Date(targetRec.creado_en)
-        const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-        selectDate(dateStr, true)
-        const seekSec = Math.max(0, Number(route.query.t) || 0)
-        if (seekSec > 0) pendingSeekSeconds.value = seekSec
-        currentRecording.value = targetRec
+      const opened = await openDeepLinkedRecording(targetGrabId, seekSec).catch(() => false)
+      if (opened) {
+        return
       }
+    }
+
+    // Carga inicial en UNA sola petición liviana: calendario del mes más reciente + grabaciones solo del último día
+    const data = await fetchMonthSummary('', { includeLatest: true })
+    if (data?.latestDate) {
+      await selectDate(data.latestDate, true)
+    } else {
+      selectedDate.value = null
+      dayTracks.value = {}
+      currentRecording.value = null
     }
   } catch (err) {
     error.value = 'No se pudieron cargar las grabaciones'
@@ -894,122 +1311,56 @@ onMounted(async () => {
   }
 })
 
-// Agrupar por Fecha y luego por trackKey único (sin mezclar cámaras eliminadas ni nombres repetidos)
-const processRecordings = () => {
-  const groups = {}
-  
-  // Ordenar ascendentemente para renderizar los bloques en orden cronológico real en cada pista
-  const sortedGrabs = [...grabaciones.value].sort((a, b) => new Date(a.creado_en) - new Date(b.creado_en))
-  
-  sortedGrabs.forEach(g => {
-    const d = new Date(g.creado_en)
-    const dateStr = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`
-    const trackInfo = resolveRecordingTrack(g)
-    
-    if (!groups[dateStr]) groups[dateStr] = {}
-    if (!groups[dateStr][trackInfo.key]) {
-      groups[dateStr][trackInfo.key] = {
-        ...trackInfo,
-        recordings: [],
-      }
-    }
-    
-    groups[dateStr][trackInfo.key].recordings.push(g)
-  })
-  
-  groupedRecordings.value = groups
-
-  // Mantener fecha seleccionada si aún tiene grabaciones; si no, elegir la más reciente
-  const dates = Object.keys(groups).sort((a, b) => new Date(b) - new Date(a))
-  if (dates.length > 0) {
-    const targetDate = selectedDate.value && groups[selectedDate.value] ? selectedDate.value : dates[0]
-    selectDate(targetDate, true)
-  } else {
-    selectedDate.value = null
-    currentRecording.value = null
-  }
-}
-
-const selectDate = (dateStr, syncCalendar = false) => {
-  selectedDate.value = dateStr
-  currentRecording.value = null
-
-  if (syncCalendar && dateStr) {
-    const [year, month] = dateStr.split('-').map(Number)
-    calendarYear.value = year
-    calendarMonth.value = month - 1
-  }
-  
-  // Auto-seleccionar el video más reciente de la primera pista en ese día
-  const tracks = groupedRecordings.value[dateStr]
-  if (tracks) {
-    const firstTrack = Object.values(tracks)[0]
-    if (firstTrack && firstTrack.recordings.length > 0) {
-      currentRecording.value = firstTrack.recordings[firstTrack.recordings.length - 1]
-    }
-  }
-}
-
-// Timeline calculations (0% to 100% for a 24h day)
-const getLeftPercent = (g) => {
-  const date = new Date(g.creado_en)
-  const totalSecondsInDay = 24 * 60 * 60
-  const secondsFromMidnight = date.getHours() * 3600 + date.getMinutes() * 60 + date.getSeconds()
-  return (secondsFromMidnight / totalSecondsInDay) * 100
-}
-
-const getWidthPercent = (g) => {
-  // Usar la duración real; si es 0/desconocida usar 60s para no inventar 15 minutos ni provocar solapamientos falsos.
-  // La visibilidad mínima clickeable la garantiza min-w-[4px] en CSS sin distorsionar la escala temporal.
-  const dur = g.duracion_segundos && g.duracion_segundos > 0 ? g.duracion_segundos : 60
-  const totalSecondsInDay = 24 * 60 * 60
-  const left = getLeftPercent(g)
-  const percent = (dur / totalSecondsInDay) * 100
-  return Math.min(percent, Math.max(0.01, 100 - left))
-}
-
-const getVideoUrl = (g) => {
-  if (!g || !g.id) return ''
-  const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3000'
-  return `${backendUrl}/api/grabaciones/stream/${g.id}?token=${authStore.token}`
-}
-
 const deleteGrabacion = async (g) => {
   if (!confirm('¿Estás seguro de que deseas eliminar esta grabación de forma permanente? Esto también la borrará de Google Drive.')) return
   
   try {
     await http.delete(`/grabaciones/${g.id}`)
-    grabaciones.value = grabaciones.value.filter(rec => rec.id !== g.id)
-    if (currentRecording.value?.id === g.id) currentRecording.value = null
-    processRecordings() 
+    const dateStr = selectedDate.value
+    if (dateStr) {
+      const remaining = (dayRecordingsCache.get(dateStr) || []).filter((rec) => rec.id !== g.id)
+      dayRecordingsCache.set(dateStr, remaining)
+
+      const updatedTracks = buildDayTracksMap(remaining)
+      dayTracks.value = updatedTracks
+
+      // Actualizar contador del calendario local para este día
+      const monthKey = dateStr.slice(0, 7)
+      const currentMonthMap = { ...(monthSummaries.value[monthKey] || {}) }
+      if (remaining.length > 0) {
+        currentMonthMap[dateStr] = {
+          clipsCount: remaining.length,
+          sourcesCount: Object.keys(updatedTracks).length,
+        }
+      } else {
+        delete currentMonthMap[dateStr]
+      }
+      monthSummaries.value = {
+        ...monthSummaries.value,
+        [monthKey]: currentMonthMap,
+      }
+
+      if (currentRecording.value?.id === g.id) {
+        const firstTrack = Object.values(updatedTracks)[0]
+        currentRecording.value = firstTrack && firstTrack.recordings.length > 0
+          ? firstTrack.recordings[firstTrack.recordings.length - 1]
+          : null
+      }
+
+      // Si el día quedó sin grabaciones, sincronizar calendario con el backend para actualizar latestDate
+      if (remaining.length === 0) {
+        const refreshed = await fetchMonthSummary(monthKey, { includeLatest: false, force: true })
+        if (refreshed?.latestDate && refreshed.latestDate !== dateStr) {
+          await selectDate(refreshed.latestDate, true)
+        } else if (!refreshed?.latestDate) {
+          selectedDate.value = null
+          currentRecording.value = null
+        }
+      }
+    }
   } catch (err) {
     console.error('Error eliminando grabación:', err)
     alert('Hubo un error al eliminar la grabación')
   }
-}
-
-const formatBytes = (bytes) => {
-  if (!bytes) return 'N/A'
-  if (bytes === 0) return '0 B'
-  const k = 1024
-  const sizes = ['B', 'KB', 'MB', 'GB']
-  const i = Math.floor(Math.log(bytes) / Math.log(k))
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
-}
-
-const formatTime = (seconds) => {
-  if (seconds === null || seconds === undefined) return 'N/A'
-  if (seconds === 0) return 'Desconocida'
-  const h = Math.floor(seconds / 3600)
-  const m = Math.floor((seconds % 3600) / 60)
-  const s = seconds % 60
-  if (h > 0) return `${h}h ${m}m ${s}s`
-  if (m > 0) return `${m}m ${s}s`
-  return `${s}s`
-}
-
-const formatDate = (dateStr) => {
-  const [year, month, day] = dateStr.split('-')
-  return `${day}/${month}/${year}`
 }
 </script>
