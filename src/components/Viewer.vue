@@ -282,14 +282,21 @@
           v-for="cam in cameras"
           :key="cam.id"
           :id="'cam-tile-' + cam.id"
-          class="bg-black rounded-2xl overflow-hidden relative shadow-[0_0_15px_rgba(0,0,0,0.5)] group ring-1 ring-white/10 hover:ring-teal-500/50 transition-all duration-300"
-          :class="isSingleCameraView ? 'w-full h-full min-h-[280px]' : 'aspect-video w-full'"
+          class="bg-black overflow-hidden relative shadow-[0_0_15px_rgba(0,0,0,0.5)] group ring-1 ring-white/10 hover:ring-teal-500/50 transition-all duration-300"
+          :class="[
+            String(fullscreenCamId) === String(cam.id)
+              ? 'w-full h-full rounded-none ring-0'
+              : (isSingleCameraView ? 'w-full h-full min-h-[280px] rounded-2xl' : 'aspect-video w-full rounded-2xl')
+          ]"
         >
           <video :id="'video-' + cam.id" autoplay playsinline 
             class="w-full h-full transition-all duration-300"
             :class="videoZoom[cam.id] ? 'object-contain' : 'object-cover'"
             @dblclick="toggleZoom(cam.id)"
             @loadedmetadata="renderCameraOverlay(cam.id)"
+            @volumechange="syncVideoVolumeState(cam.id)"
+            @enterpictureinpicture="handleEnterPiP(cam.id)"
+            @leavepictureinpicture="handleLeavePiP(cam.id)"
           ></video>
 
           <!-- Overlay Canvas para Bounding Boxes IA en tiempo real -->
@@ -299,15 +306,50 @@
           ></canvas>
           
           <!-- Controles en Hover (para no ensuciar la vista) -->
-          <div class="absolute inset-x-0 bottom-0 p-4 bg-gradient-to-t from-black/90 via-black/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex justify-between items-end z-20">
-            <div class="flex items-center gap-2">
-              <span class="w-2 h-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)] animate-pulse"></span>
-              <span class="text-white font-bold text-sm tracking-wide shadow-black drop-shadow-md">{{ cam.name }}</span>
+          <div
+            @click.stop
+            @dblclick.stop
+            class="absolute inset-x-0 bottom-0 p-3 sm:p-4 bg-gradient-to-t from-black/90 via-black/45 to-transparent opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-300 flex justify-between items-end gap-2 z-20"
+          >
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2 h-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)] animate-pulse shrink-0"></span>
+              <span class="text-white font-bold text-sm tracking-wide shadow-black drop-shadow-md truncate">{{ cam.name }}</span>
             </div>
             
-            <div class="flex gap-2">
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <!-- Control de Volumen y Silencio -->
+              <div class="flex items-center gap-1.5 px-1.5 py-1 bg-white/10 hover:bg-white/15 rounded-lg backdrop-blur-sm border border-white/10 transition-colors">
+                <button
+                  type="button"
+                  @click="toggleMute(cam.id)"
+                  class="p-0.5 rounded transition-colors cursor-pointer"
+                  :class="isCameraMuted(cam.id) ? 'text-rose-400 hover:text-rose-300' : 'text-white hover:text-teal-300'"
+                  :title="isCameraMuted(cam.id) ? 'Activar sonido' : 'Silenciar'"
+                >
+                  <svg v-if="isCameraMuted(cam.id)" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path>
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"></path>
+                  </svg>
+                  <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path>
+                  </svg>
+                </button>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  :value="getEffectiveVolume(cam.id)"
+                  @input="setCameraVolume(cam.id, $event.target.value)"
+                  class="w-14 sm:w-20 h-1 accent-teal-400 cursor-pointer bg-white/25 rounded-lg"
+                  :title="`Volumen: ${Math.round(getEffectiveVolume(cam.id) * 100)}%`"
+                  aria-label="Control de volumen"
+                >
+              </div>
+
               <button
                 v-if="cam.type === 'rtsp' && getRtspMeta(cam.id)?.soportaPtz"
+                type="button"
                 @click="togglePtzPanel(cam.id)"
                 class="p-1.5 rounded-lg backdrop-blur-sm transition-colors border cursor-pointer"
                 :class="ptzOpen[cam.id] ? 'bg-purple-500/80 border-purple-300 text-white' : 'bg-white/10 hover:bg-white/20 text-white border-white/10'"
@@ -315,12 +357,31 @@
               >
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l4-4 4 4m0 6l-4 4-4-4m-6-2l-4-4 4-4m12 8l4-4-4-4"></path></svg>
               </button>
-              <button @click="toggleZoom(cam.id)" class="p-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg backdrop-blur-sm transition-colors border border-white/10 cursor-pointer" title="Alternar Zoom">
+              <button type="button" @click="toggleZoom(cam.id)" class="p-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg backdrop-blur-sm transition-colors border border-white/10 cursor-pointer" title="Alternar Zoom">
                 <svg v-if="videoZoom[cam.id]" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7"></path></svg>
                 <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM13 10H7"></path></svg>
               </button>
-              <button @click="toggleFullscreen('cam-tile-' + cam.id)" class="p-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg backdrop-blur-sm transition-colors border border-white/10 cursor-pointer" title="Pantalla Completa">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"></path></svg>
+              <button
+                v-if="isPipSupported"
+                type="button"
+                @click="togglePictureInPicture(cam.id)"
+                class="p-1.5 rounded-lg backdrop-blur-sm transition-colors border cursor-pointer"
+                :class="String(pipCameraId) === String(cam.id) ? 'bg-teal-500/85 border-teal-300 text-zinc-950' : 'bg-white/10 hover:bg-white/20 text-white border-white/10'"
+                :title="String(pipCameraId) === String(cam.id) ? 'Salir de Picture-in-Picture' : 'Picture-in-Picture'"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <rect x="3" y="5" width="18" height="14" rx="2" stroke-width="2"></rect>
+                  <rect x="12" y="11" width="7" height="5" rx="1" fill="currentColor" stroke="none"></rect>
+                </svg>
+              </button>
+              <button
+                type="button"
+                @click="toggleFullscreen('cam-tile-' + cam.id)"
+                class="p-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg backdrop-blur-sm transition-colors border border-white/10 cursor-pointer"
+                :title="String(fullscreenCamId) === String(cam.id) ? 'Salir de Pantalla Completa' : 'Pantalla Completa'"
+              >
+                <svg v-if="String(fullscreenCamId) !== String(cam.id)" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"></path></svg>
+                <svg v-else class="w-4 h-4 text-rose-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 9V4H4m0 0l5 5M15 9V4h5m0 0l-5 5M9 15v5H4m0 0l5-5M15 15v5h5m0 0l-5-5"></path></svg>
               </button>
             </div>
           </div>
@@ -814,12 +875,17 @@ const rtspCameras = ref([])
 const videoZoom = ref({}) // track zoom state per camera
 const visibleRtspUrls = ref({})
 
-// Controles de pantalla completa, cajas IA y distribución del muro
+// Controles de pantalla completa, PiP, volumen, cajas IA y distribución del muro
 const wallContainer = ref(null)
 const showSidebar = ref(localStorage.getItem('nvr_show_sidebar') !== 'false')
 const showAiBoxes = ref(localStorage.getItem('nvr_show_ai_boxes') !== 'false')
 const gridMode = ref(localStorage.getItem('nvr_grid_mode') || 'auto')
 const isWallFullscreen = ref(false)
+const fullscreenCamId = ref(null)
+const pipCameraId = ref(null)
+const isPipSupported = typeof document !== 'undefined' && Boolean(document.pictureInPictureEnabled)
+const cameraVolume = ref({}) // cameraId -> 0..1
+const cameraMuted = ref({}) // cameraId -> boolean
 const liveAiBoxes = {} // cameraId -> Array<{ label, category, confidence, bbox }>
 const aiBoxTimers = {} // cameraId -> timeoutId (TTL auto-limpieza)
 
@@ -873,7 +939,8 @@ function renderCameraOverlay(camId) {
   ctx.clearRect(0, 0, cw, ch)
 
   const boxes = liveAiBoxes[camId]
-  if (!showAiBoxes.value || !Array.isArray(boxes) || boxes.length === 0) return
+  // En modo Picture-in-Picture no se dibujan cajas IA
+  if (!showAiBoxes.value || String(pipCameraId.value) === String(camId) || !Array.isArray(boxes) || boxes.length === 0) return
 
   const vw = videoEl.videoWidth
   const vh = videoEl.videoHeight
@@ -978,8 +1045,97 @@ function toggleWallFullscreen() {
 }
 
 function handleFullscreenChange() {
-  isWallFullscreen.value = document.fullscreenElement === wallContainer.value
+  const fsEl = document.fullscreenElement || document.webkitFullscreenElement || null
+  isWallFullscreen.value = fsEl === wallContainer.value
+  if (fsEl && typeof fsEl.id === 'string' && fsEl.id.startsWith('cam-tile-')) {
+    fullscreenCamId.value = fsEl.id.slice('cam-tile-'.length)
+  } else {
+    fullscreenCamId.value = null
+  }
   setTimeout(() => renderAllOverlays(), 120)
+}
+
+function isCameraMuted(camId) {
+  return Boolean(cameraMuted.value[camId]) || (cameraVolume.value[camId] ?? 1) === 0
+}
+
+function getEffectiveVolume(camId) {
+  if (cameraMuted.value[camId]) return 0
+  return cameraVolume.value[camId] ?? 1
+}
+
+function syncVideoVolumeState(camId) {
+  const videoEl = document.getElementById('video-' + camId)
+  if (!videoEl) return
+  cameraMuted.value[camId] = Boolean(videoEl.muted)
+  cameraVolume.value[camId] = Number.isFinite(videoEl.volume) ? videoEl.volume : 1
+}
+
+function toggleMute(camId) {
+  const videoEl = document.getElementById('video-' + camId)
+  if (!videoEl) return
+  const nextMuted = !isCameraMuted(camId)
+  videoEl.muted = nextMuted
+  cameraMuted.value[camId] = nextMuted
+  if (!nextMuted && (videoEl.volume === 0 || (cameraVolume.value[camId] ?? 1) === 0)) {
+    videoEl.volume = 1
+    cameraVolume.value[camId] = 1
+  }
+}
+
+function setCameraVolume(camId, rawVal) {
+  const vol = Math.max(0, Math.min(1, Number(rawVal)))
+  cameraVolume.value[camId] = vol
+  const muted = vol === 0
+  cameraMuted.value[camId] = muted
+  const videoEl = document.getElementById('video-' + camId)
+  if (videoEl) {
+    videoEl.volume = vol
+    videoEl.muted = muted
+  }
+}
+
+async function togglePictureInPicture(camId) {
+  if (!isPipSupported) return
+  const videoEl = document.getElementById('video-' + camId)
+  if (!videoEl || typeof videoEl.requestPictureInPicture !== 'function') return
+
+  try {
+    if (document.pictureInPictureElement === videoEl) {
+      await document.exitPictureInPicture()
+    } else {
+      await videoEl.requestPictureInPicture()
+    }
+  } catch (err) {
+    console.warn('No se pudo alternar Picture-in-Picture:', err)
+    showOnvifToast('No se pudo activar Picture-in-Picture en esta transmisión', 'error')
+  }
+}
+
+function handleEnterPiP(camId) {
+  pipCameraId.value = String(camId)
+  const canvas = document.getElementById('overlay-' + camId)
+  if (canvas) {
+    const ctx = canvas.getContext('2d')
+    if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height)
+  }
+}
+
+function handleLeavePiP(camId) {
+  if (String(pipCameraId.value) === String(camId)) {
+    pipCameraId.value = null
+  }
+  nextTick(() => renderCameraOverlay(camId))
+}
+
+function exitPiPForCamera(camId) {
+  const videoEl = document.getElementById('video-' + camId)
+  if (videoEl && document.pictureInPictureElement === videoEl) {
+    document.exitPictureInPicture().catch(() => {})
+  }
+  if (String(pipCameraId.value) === String(camId)) {
+    pipCameraId.value = null
+  }
 }
 
 function toggleRtspVisibility(camId) {
@@ -1063,6 +1219,10 @@ onMounted(async () => {
   socket.on('disconnect', () => {
     console.warn('Conexión perdida con el servidor. Limpiando reproductores...');
     // Al perder conexión, limpiar el grid visual y el transporte local
+    if (document.pictureInPictureElement) {
+      document.exitPictureInPicture().catch(() => {});
+    }
+    pipCameraId.value = null;
     cameras.value = [];
     if (recvTransport) {
       recvTransport.close();
@@ -1079,11 +1239,13 @@ onMounted(async () => {
 
   socket.on('streamer-disconnected', (streamerId) => {
     console.log(`Streamer desconectado: ${streamerId}. Removiendo de la vista.`);
+    exitPiPForCamera(streamerId);
     cameras.value = cameras.value.filter(c => c.id !== streamerId);
   })
 
   socket.on('camera-stopped', ({ cameraId, intentional, dvrActive }) => {
     console.log(`Cámara detenida globalmente: ${cameraId}. Intencional: ${intentional}. DVR: ${dvrActive}`);
+    exitPiPForCamera(cameraId);
     clearCameraOverlay(cameraId);
     activeCameraIds.value.delete(cameraId);
     const streamObj = cameras.value.find(c => c.id === cameraId);
@@ -1190,6 +1352,9 @@ onUnmounted(() => {
   window.removeEventListener('rtsp-camera-registered', handleCameraRegistered)
   window.removeEventListener('resize', renderAllOverlays)
   document.removeEventListener('fullscreenchange', handleFullscreenChange)
+  if (document.pictureInPictureElement) {
+    document.exitPictureInPicture().catch(() => {})
+  }
   for (const timer of Object.values(aiBoxTimers)) {
     clearTimeout(timer)
   }
@@ -1300,9 +1465,18 @@ async function consumeTrack(producerId) {
       if (videoEl.srcObject !== streamObj.mediaStream || consumer.track.kind === 'video') {
         videoEl.srcObject = streamObj.mediaStream;
       }
+      if (cameraVolume.value[streamId] === undefined) {
+        cameraVolume.value[streamId] = 1;
+      }
+      if (cameraMuted.value[streamId] === undefined) {
+        cameraMuted.value[streamId] = Boolean(videoEl.muted);
+      }
+      videoEl.volume = cameraVolume.value[streamId];
+      videoEl.muted = Boolean(cameraMuted.value[streamId]);
       videoEl.play().catch(() => {
         // Fallback ante política de autoplay del navegador cuando el stream trae audio
         videoEl.muted = true;
+        cameraMuted.value[streamId] = true;
         videoEl.play().catch(err => console.warn('Error autoplay:', err));
       });
     }
@@ -1345,6 +1519,7 @@ async function requestCameraStream(camera, options = {}) {
 
 function hideLocalCamera(cameraId) {
   // Solo limpiar la vista local, no apagar el stream global
+  exitPiPForCamera(cameraId);
   activeCameraIds.value.delete(cameraId);
   const streamObj = cameras.value.find(c => c.id === cameraId);
   if (streamObj) {
@@ -1389,17 +1564,20 @@ async function toggleGrabacion(camera) {
 function toggleFullscreen(elementId) {
   const el = document.getElementById(elementId);
   if (!el) return;
-  if (!document.fullscreenElement) {
+  const currentFs = document.fullscreenElement || document.webkitFullscreenElement;
+  if (currentFs === el) {
+    if (document.exitFullscreen) {
+      document.exitFullscreen();
+    } else if (document.webkitExitFullscreen) { /* Safari */
+      document.webkitExitFullscreen();
+    }
+  } else {
     if (el.requestFullscreen) {
       el.requestFullscreen();
     } else if (el.webkitRequestFullscreen) { /* Safari */
       el.webkitRequestFullscreen();
     } else if (el.msRequestFullscreen) { /* IE11 */
       el.msRequestFullscreen();
-    }
-  } else {
-    if (document.exitFullscreen) {
-      document.exitFullscreen();
     }
   }
 }
