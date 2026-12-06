@@ -121,26 +121,47 @@
               <th class="py-3 px-4 font-bold">Origen</th>
               <th class="py-3 px-4 font-bold">Cámara</th>
               <th class="py-3 px-4 font-bold">Mensaje</th>
+              <th class="py-3 px-4 font-bold text-right">Detalle</th>
             </tr>
           </thead>
           <tbody class="text-sm">
-            <tr v-for="log in logs" :key="log.id" class="border-b border-white/5 hover:bg-white/5 transition-colors group">
-              <td class="py-3 px-4 text-zinc-400 whitespace-nowrap">{{ formatearFecha(log.creado_en) }}</td>
-              <td class="py-3 px-4">
-                <span :class="{
-                  'bg-blue-500/20 text-blue-400 border-blue-500/30': log.tipo === 'INFO',
-                  'bg-yellow-500/20 text-yellow-400 border-yellow-500/30': log.tipo === 'WARNING',
-                  'bg-red-500/20 text-red-400 border-red-500/30': log.tipo === 'ERROR'
-                }" class="px-2.5 py-1 rounded-md text-xs font-bold border tracking-wide">
-                  {{ log.tipo }}
-                </span>
-              </td>
-              <td class="py-3 px-4 font-medium text-zinc-300">{{ log.origen }}</td>
-              <td class="py-3 px-4 font-mono text-zinc-500 text-xs">{{ log.camara_id || '-' }}</td>
-              <td class="py-3 px-4 text-zinc-300 min-w-[300px]">{{ log.mensaje }}</td>
-            </tr>
+            <template v-for="log in logs" :key="log.id">
+              <tr class="border-b border-white/5 hover:bg-white/5 transition-colors group">
+                <td class="py-3 px-4 text-zinc-400 whitespace-nowrap">{{ formatearFecha(log.creado_en) }}</td>
+                <td class="py-3 px-4">
+                  <span :class="{
+                    'bg-blue-500/20 text-blue-400 border-blue-500/30': log.tipo === 'INFO',
+                    'bg-yellow-500/20 text-yellow-400 border-yellow-500/30': log.tipo === 'WARNING',
+                    'bg-red-500/20 text-red-400 border-red-500/30': log.tipo === 'ERROR'
+                  }" class="px-2.5 py-1 rounded-md text-xs font-bold border tracking-wide">
+                    {{ log.tipo }}
+                  </span>
+                </td>
+                <td class="py-3 px-4 font-medium text-zinc-300">{{ log.origen }}</td>
+                <td class="py-3 px-4 font-mono text-zinc-500 text-xs">{{ log.camara_id || '-' }}</td>
+                <td class="py-3 px-4 text-zinc-300 min-w-[300px]">{{ log.mensaje }}</td>
+                <td class="py-3 px-4 text-right whitespace-nowrap">
+                  <button
+                    v-if="log.detalles"
+                    @click="toggleLogDetails(log.id)"
+                    class="px-2.5 py-1 text-xs font-semibold rounded-lg border transition-all"
+                    :class="expandedLogId === log.id
+                      ? 'bg-purple-500/20 text-purple-300 border-purple-500/40'
+                      : 'bg-zinc-800/70 text-zinc-300 border-white/10 hover:border-purple-500/40 hover:text-purple-300'"
+                  >
+                    {{ expandedLogId === log.id ? 'Ocultar' : 'Ver detalle' }}
+                  </button>
+                  <span v-else class="text-zinc-600 text-xs">-</span>
+                </td>
+              </tr>
+              <tr v-if="expandedLogId === log.id && log.detalles" class="border-b border-white/5 bg-zinc-950/70">
+                <td colspan="6" class="px-4 py-3">
+                  <pre class="text-xs font-mono text-zinc-300 whitespace-pre-wrap break-words max-h-64 overflow-y-auto custom-scrollbar p-3 rounded-xl bg-black/40 border border-white/5">{{ formatearDetalles(log.detalles) }}</pre>
+                </td>
+              </tr>
+            </template>
             <tr v-if="logs.length === 0">
-              <td colspan="5" class="py-8 text-center text-zinc-500">No hay logs registrados.</td>
+              <td colspan="6" class="py-8 text-center text-zinc-500">No hay logs registrados.</td>
             </tr>
           </tbody>
         </table>
@@ -172,6 +193,20 @@ import { http } from '../api/http'
 const usuarios = ref([])
 const gateways = ref([])
 const logs = ref([])
+const expandedLogId = ref(null)
+
+const toggleLogDetails = (id) => {
+  expandedLogId.value = expandedLogId.value === id ? null : id
+}
+
+const formatearDetalles = (raw) => {
+  if (!raw) return ''
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2)
+  } catch {
+    return String(raw)
+  }
+}
 
 const formUser = ref({ username: '', password: '', rol: 'USER' })
 const formGw = ref({ identificador: '', nombre: '', user_id: '' })
