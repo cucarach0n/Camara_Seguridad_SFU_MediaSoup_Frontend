@@ -347,6 +347,28 @@
                 >
               </div>
 
+              <!-- Botón Chat de Sucesos Gemini (Personas por hora · solo RTSP) -->
+              <button
+                v-if="cam.type === 'rtsp'"
+                type="button"
+                @click="toggleGeminiChat(cam.id)"
+                class="relative p-1.5 rounded-lg backdrop-blur-sm transition-colors border cursor-pointer"
+                :class="geminiChatOpen[cam.id]
+                  ? 'bg-indigo-500/85 border-indigo-300 text-white'
+                  : 'bg-white/10 hover:bg-white/20 text-white border-white/10'"
+                :title="geminiChatOpen[cam.id] ? 'Ocultar chat de sucesos Gemini' : 'Ver sucesos Gemini de hoy (Personas por hora)'"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"></path>
+                </svg>
+                <span
+                  v-if="(geminiUnreadByCam[cam.id] || 0) > 0 && !geminiChatOpen[cam.id]"
+                  class="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-indigo-500 text-white text-[9px] font-black leading-4 text-center shadow ring-1 ring-zinc-950"
+                >
+                  {{ geminiUnreadByCam[cam.id] > 99 ? '99+' : geminiUnreadByCam[cam.id] }}
+                </span>
+              </button>
+
               <button
                 v-if="cam.type === 'rtsp' && getRtspMeta(cam.id)?.soportaPtz"
                 type="button"
@@ -385,6 +407,19 @@
               </button>
             </div>
           </div>
+
+          <!-- Overlay Flotante tipo Chat de Sucesos Gemini (Personas por hora) -->
+          <RtspGeminiChatOverlay
+            v-if="cam.type === 'rtsp' && geminiChatOpen[cam.id]"
+            :camera-name="cam.name"
+            :gemini-enabled="Boolean(getRtspMeta(cam.id)?.aiConfig?.geminiEnabled)"
+            :events="geminiFeedByCam[cam.id] || []"
+            :loading="Boolean(geminiLoadingByCam[cam.id])"
+            :error="geminiErrorByCam[cam.id] || ''"
+            @close="toggleGeminiChat(cam.id)"
+            @refresh="loadGeminiFeedForCamera(cam.id, { force: true })"
+            @open-config="openGeminiConfigForCamera(cam.id)"
+          />
 
           <!-- Overlay Flotante de Control PTZ + Presets (Fase 2) -->
           <div
@@ -869,6 +904,7 @@ import { io } from 'socket.io-client'
 import * as mediasoupClient from 'mediasoup-client'
 import { useAuthStore } from '../stores/auth.store'
 import { http } from '../api/http'
+import RtspGeminiChatOverlay from './RtspGeminiChatOverlay.vue'
 
 const cameras = ref([])
 const rtspCameras = ref([])
@@ -1213,6 +1249,13 @@ onMounted(async () => {
       }
     }
 
+    // 4. Resincronizar chats Gemini que ya estuvieran abiertos tras una reconexión
+    for (const [openCamId, isOpen] of Object.entries(geminiChatOpen.value)) {
+      if (isOpen) {
+        loadGeminiFeedForCamera(openCamId, { force: true })
+      }
+    }
+
     isDeviceReady = true
   })
 
@@ -1247,6 +1290,7 @@ onMounted(async () => {
     console.log(`Cámara detenida globalmente: ${cameraId}. Intencional: ${intentional}. DVR: ${dvrActive}`);
     exitPiPForCamera(cameraId);
     clearCameraOverlay(cameraId);
+    clearGeminiChatState(cameraId);
     activeCameraIds.value.delete(cameraId);
     const streamObj = cameras.value.find(c => c.id === cameraId);
     if (streamObj) {
@@ -1307,8 +1351,13 @@ onMounted(async () => {
     }, 10000)
   })
 
-  socket.on('camera-ai-enriched', ({ cameraId, falsaAlarma, riesgo, resumen }) => {
+  socket.on('camera-ai-enriched', (payload) => {
+    const { cameraId, falsaAlarma, riesgo, resumen } = payload || {}
     const camIdStr = String(cameraId)
+
+    // Alimentar chat superpuesto en vivo para detecciones de personas comentadas por Gemini
+    handleIncomingGeminiEnriched(payload)
+
     if (falsaAlarma) {
       delete aiAlerts.value[camIdStr]
       return
@@ -1520,6 +1569,7 @@ async function requestCameraStream(camera, options = {}) {
 function hideLocalCamera(cameraId) {
   // Solo limpiar la vista local, no apagar el stream global
   exitPiPForCamera(cameraId);
+  clearGeminiChatState(cameraId);
   activeCameraIds.value.delete(cameraId);
   const streamObj = cameras.value.find(c => c.id === cameraId);
   if (streamObj) {
@@ -1640,6 +1690,162 @@ function showOnvifToast(message, type = 'success') {
 
 function getRtspMeta(camId) {
   return rtspCameras.value.find(c => String(c.id) === String(camId))
+}
+
+// ==================== CHAT SUPERPUESTO GEMINI (PERSONAS POR HORA) ====================
+const GEMINI_FEED_MAX_ITEMS = 200
+const geminiChatOpen = ref({})
+const geminiFeedByCam = ref({})
+const geminiUnreadByCam = ref({})
+const geminiLoadingByCam = ref({})
+const geminiErrorByCam = ref({})
+const geminiLoadedByCam = ref({})
+const geminiFeedDateByCam = {}
+
+function formatLocalDateYmd(dateInput = new Date()) {
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput)
+  if (Number.isNaN(d.getTime())) return ''
+  const yyyy = d.getFullYear()
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  return `${yyyy}-${mm}-${dd}`
+}
+
+function normalizeGeminiChatEvent(raw) {
+  if (!raw) return null
+  const id = Number(raw.id ?? raw.deteccionId)
+  const resumen = String(raw.gemini_resumen ?? raw.resumen ?? '').trim()
+  if (!id || !resumen) return null
+
+  const rawDate = raw.detectado_en ?? raw.detectadoEn ?? new Date().toISOString()
+  const etiquetas = Array.isArray(raw.gemini_etiquetas)
+    ? raw.gemini_etiquetas
+    : (Array.isArray(raw.etiquetas) ? raw.etiquetas : [])
+
+  return {
+    id,
+    categoria: raw.categoria || 'persona',
+    clase: raw.clase || 'person',
+    cantidad: Math.max(1, Number(raw.cantidad) || 1),
+    gemini_falsa_alarma: Boolean(raw.gemini_falsa_alarma ?? raw.falsaAlarma ?? false),
+    gemini_riesgo: raw.gemini_riesgo ?? raw.riesgo ?? 'bajo',
+    gemini_resumen: resumen,
+    gemini_detalle: String(raw.gemini_detalle ?? raw.detalle ?? '').trim() || null,
+    gemini_etiquetas: etiquetas,
+    detectado_en: rawDate,
+  }
+}
+
+function mergeGeminiEvents(existingList, incomingList) {
+  const byId = new Map()
+  for (const item of existingList || []) {
+    if (item && item.id) byId.set(item.id, item)
+  }
+  for (const item of incomingList || []) {
+    if (item && item.id) byId.set(item.id, item)
+  }
+  const merged = [...byId.values()].sort((a, b) => {
+    const ta = new Date(a.detectado_en).getTime() || 0
+    const tb = new Date(b.detectado_en).getTime() || 0
+    return ta - tb
+  })
+  return merged.length > GEMINI_FEED_MAX_ITEMS
+    ? merged.slice(merged.length - GEMINI_FEED_MAX_ITEMS)
+    : merged
+}
+
+async function loadGeminiFeedForCamera(camId, { force = false } = {}) {
+  const key = String(camId)
+  const today = formatLocalDateYmd()
+  if (!force && geminiLoadedByCam.value[key] && geminiFeedDateByCam[key] === today) {
+    return
+  }
+
+  const numericId = Number(key)
+  if (!Number.isFinite(numericId) || numericId <= 0) return
+
+  geminiLoadingByCam.value[key] = true
+  geminiErrorByCam.value[key] = ''
+
+  try {
+    const res = await http.get('/detecciones', {
+      params: {
+        transmisionId: numericId,
+        fecha: today,
+        categoria: 'persona',
+        soloConGemini: 'true',
+        order: 'desc',
+        limit: GEMINI_FEED_MAX_ITEMS,
+      },
+    })
+    const rows = Array.isArray(res.data) ? res.data : []
+    const normalized = rows.map(normalizeGeminiChatEvent).filter(Boolean)
+    const sameDayExisting = geminiFeedDateByCam[key] === today ? (geminiFeedByCam.value[key] || []) : []
+    geminiFeedByCam.value[key] = force ? mergeGeminiEvents([], normalized) : mergeGeminiEvents(sameDayExisting, normalized)
+    geminiFeedDateByCam[key] = today
+    geminiLoadedByCam.value[key] = true
+  } catch (err) {
+    console.warn(`No se pudo cargar historial Gemini para cámara ${key}:`, err)
+    geminiErrorByCam.value[key] = err.response?.data?.message || 'No se pudieron cargar los sucesos de hoy'
+  } finally {
+    geminiLoadingByCam.value[key] = false
+  }
+}
+
+function toggleGeminiChat(camId) {
+  const key = String(camId)
+  const next = !geminiChatOpen.value[key]
+  geminiChatOpen.value[key] = next
+  if (next) {
+    geminiUnreadByCam.value[key] = 0
+    const today = formatLocalDateYmd()
+    const needsLoad = !geminiLoadedByCam.value[key] || geminiFeedDateByCam[key] !== today
+    if (needsLoad) {
+      loadGeminiFeedForCamera(key)
+    }
+  }
+}
+
+function handleIncomingGeminiEnriched(payload) {
+  if (!payload || !payload.cameraId) return
+  const isPerson = payload.categoria === 'persona' || (!payload.categoria && payload.clase === 'person')
+  if (!isPerson) return
+
+  const normalized = normalizeGeminiChatEvent(payload)
+  if (!normalized) return
+
+  const today = formatLocalDateYmd()
+  const eventDay = formatLocalDateYmd(normalized.detectado_en)
+  if (eventDay && eventDay !== today) return
+
+  const key = String(payload.cameraId)
+  const prevList = geminiFeedDateByCam[key] === today ? (geminiFeedByCam.value[key] || []) : []
+  const alreadyExists = prevList.some((item) => item.id === normalized.id)
+
+  geminiFeedByCam.value[key] = mergeGeminiEvents(prevList, [normalized])
+  geminiFeedDateByCam[key] = today
+
+  if (!geminiChatOpen.value[key] && !normalized.gemini_falsa_alarma && !alreadyExists) {
+    geminiUnreadByCam.value[key] = (geminiUnreadByCam.value[key] || 0) + 1
+  }
+}
+
+function openGeminiConfigForCamera(camId) {
+  const meta = getRtspMeta(camId)
+  if (!meta) return
+  openQualityModal(meta)
+  settingsModalTab.value = 'ai'
+}
+
+function clearGeminiChatState(camId) {
+  const key = String(camId)
+  delete geminiChatOpen.value[key]
+  delete geminiFeedByCam.value[key]
+  delete geminiUnreadByCam.value[key]
+  delete geminiLoadingByCam.value[key]
+  delete geminiErrorByCam.value[key]
+  delete geminiLoadedByCam.value[key]
+  delete geminiFeedDateByCam[key]
 }
 
 function togglePtzPanel(camId) {
