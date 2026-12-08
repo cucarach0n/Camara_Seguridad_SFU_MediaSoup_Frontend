@@ -1,13 +1,80 @@
 <template>
-  <div class="w-full max-w-7xl animate-[fade-in_0.5s_ease-out]">
-    <div class="flex items-center gap-3 mb-8">
-      <div class="p-2 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg shadow-lg shadow-indigo-500/20">
-        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+  <div class="w-full max-w-7xl animate-[fade-in_0.5s_ease-out] pb-8">
+    <!-- Cabecera + Pestañas Superiores -->
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+      <div class="flex items-center gap-3">
+        <div class="p-2 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg shadow-lg shadow-indigo-500/20">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+        </div>
+        <div>
+          <h2 class="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-white to-zinc-400">Administración Global</h2>
+          <p class="text-xs text-zinc-500 font-medium">Seguimiento de postprocesamiento IA, usuarios, gateways y logs del servidor</p>
+        </div>
       </div>
-      <h2 class="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-white to-zinc-400">Administración Global</h2>
+
+      <!-- Barra de Pestañas Superiores -->
+      <div class="inline-flex flex-wrap items-center gap-1.5 bg-zinc-900/70 backdrop-blur-md border border-white/10 p-1.5 rounded-2xl shadow-xl">
+        <button
+          type="button"
+          @click="activeTab = 'postproceso'"
+          class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center gap-2"
+          :class="activeTab === 'postproceso'
+            ? 'bg-gradient-to-r from-teal-500/20 to-indigo-500/20 text-teal-300 border border-teal-500/40 shadow-inner'
+            : 'text-zinc-400 hover:text-white hover:bg-white/5 border border-transparent'"
+        >
+          <span
+            v-if="postprocesoSummary && postprocesoSummary.enProceso > 0"
+            class="w-2 h-2 rounded-full bg-cyan-400 animate-ping"
+          ></span>
+          <span>Postproceso IA</span>
+          <span
+            v-if="postprocesoSummary"
+            class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border"
+            :class="postprocesoSummary.pendientesPorProcesar > 0
+              ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+              : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'"
+          >
+            {{ postprocesoSummary.porcentajeCompletado.toFixed(0) }}%
+          </span>
+        </button>
+
+        <button
+          type="button"
+          @click="activeTab = 'gestion'"
+          class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center gap-2"
+          :class="activeTab === 'gestion'
+            ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 shadow-inner'
+            : 'text-zinc-400 hover:text-white hover:bg-white/5 border border-transparent'"
+        >
+          <span>Usuarios y Gateways</span>
+          <span class="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-zinc-800 text-zinc-400">
+            {{ usuarios.length }}/{{ gateways.length }}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          @click="activeTab = 'logs'"
+          class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center gap-2"
+          :class="activeTab === 'logs'
+            ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40 shadow-inner'
+            : 'text-zinc-400 hover:text-white hover:bg-white/5 border border-transparent'"
+        >
+          <span>Logs del Sistema</span>
+        </button>
+      </div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+    <!-- TAB 1: MONITOR DE POSTPROCESAMIENTO IA -->
+    <div v-show="activeTab === 'postproceso'">
+      <PostprocesoMonitor
+        :active="activeTab === 'postproceso'"
+        @stats-updated="postprocesoSummary = $event"
+      />
+    </div>
+
+    <!-- TAB 2: USUARIOS Y GATEWAYS -->
+    <div v-show="activeTab === 'gestion'" class="grid grid-cols-1 lg:grid-cols-2 gap-8">
       <!-- PANEL DE USUARIOS -->
       <div class="bg-zinc-900/40 backdrop-blur-md border border-white/5 rounded-3xl p-6 xl:p-8 shadow-2xl flex flex-col transition-all duration-300 hover:border-white/10 hover:shadow-indigo-500/10">
         <h3 class="text-xl font-bold mb-6 text-indigo-400 flex items-center gap-2">
@@ -99,17 +166,31 @@
       </div>
     </div>
 
-    <!-- PANEL DE LOGS -->
-    <div class="mt-8 bg-zinc-900/40 backdrop-blur-md border border-white/5 rounded-3xl p-6 xl:p-8 shadow-2xl flex flex-col transition-all duration-300 hover:border-white/10 hover:shadow-purple-500/10">
-      <div class="flex justify-between items-center mb-6">
+    <!-- TAB 3: PANEL DE LOGS -->
+    <div v-show="activeTab === 'logs'" class="bg-zinc-900/40 backdrop-blur-md border border-white/5 rounded-3xl p-6 xl:p-8 shadow-2xl flex flex-col transition-all duration-300 hover:border-white/10 hover:shadow-purple-500/10">
+      <div class="flex flex-wrap justify-between items-center gap-3 mb-6">
         <h3 class="text-xl font-bold text-purple-400 flex items-center gap-2">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
           Logs del Sistema
         </h3>
-        <button @click="fetchLogs" class="flex items-center gap-2 px-4 py-2 bg-purple-500/10 text-purple-400 hover:bg-purple-500 hover:text-white rounded-xl transition-all border border-purple-500/20 hover:border-transparent text-sm font-bold">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
-          Actualizar
-        </button>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex bg-zinc-950/70 border border-white/10 rounded-xl p-0.5 text-xs">
+            <button
+              v-for="orig in logOriginFilters"
+              :key="orig"
+              type="button"
+              @click="selectedLogOrigin = orig"
+              class="px-2.5 py-1 rounded-lg font-semibold transition cursor-pointer"
+              :class="selectedLogOrigin === orig ? 'bg-purple-500/20 text-purple-300' : 'text-zinc-400 hover:text-zinc-200'"
+            >
+              {{ orig }}
+            </button>
+          </div>
+          <button @click="fetchLogs" class="flex items-center gap-2 px-4 py-2 bg-purple-500/10 text-purple-400 hover:bg-purple-500 hover:text-white rounded-xl transition-all border border-purple-500/20 hover:border-transparent text-sm font-bold cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+            Actualizar
+          </button>
+        </div>
       </div>
 
       <div class="overflow-x-auto custom-scrollbar">
@@ -125,7 +206,7 @@
             </tr>
           </thead>
           <tbody class="text-sm">
-            <template v-for="log in logs" :key="log.id">
+            <template v-for="log in filteredLogs" :key="log.id">
               <tr class="border-b border-white/5 hover:bg-white/5 transition-colors group">
                 <td class="py-3 px-4 text-zinc-400 whitespace-nowrap">{{ formatearFecha(log.creado_en) }}</td>
                 <td class="py-3 px-4">
@@ -160,8 +241,8 @@
                 </td>
               </tr>
             </template>
-            <tr v-if="logs.length === 0">
-              <td colspan="6" class="py-8 text-center text-zinc-500">No hay logs registrados.</td>
+            <tr v-if="filteredLogs.length === 0">
+              <td colspan="6" class="py-8 text-center text-zinc-500">No hay logs registrados para este filtro.</td>
             </tr>
           </tbody>
         </table>
@@ -187,13 +268,24 @@
 </style>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { http } from '../api/http'
+import PostprocesoMonitor from '../components/PostprocesoMonitor.vue'
+
+const activeTab = ref('postproceso')
+const postprocesoSummary = ref(null)
 
 const usuarios = ref([])
 const gateways = ref([])
 const logs = ref([])
 const expandedLogId = ref(null)
+const logOriginFilters = ['Todos', 'POSTPROCESO', 'IA', 'DVR']
+const selectedLogOrigin = ref('Todos')
+
+const filteredLogs = computed(() => {
+  if (selectedLogOrigin.value === 'Todos') return logs.value
+  return logs.value.filter((l) => String(l.origen || '').toUpperCase() === selectedLogOrigin.value)
+})
 
 const toggleLogDetails = (id) => {
   expandedLogId.value = expandedLogId.value === id ? null : id
@@ -273,14 +365,12 @@ const registrarGateway = async () => {
 }
 
 const eliminarGateway = async (id) => {
-  if (!confirm('¿Estás seguro de que deseas eliminar este Gateway? Esta acción no se puede deshacer.')) return
-  
+  if (!confirm('¿Estás seguro de que deseas eliminar este Gateway?')) return
   try {
     await http.delete(`/gateways/${id}`)
     await fetchData()
   } catch (e) {
-    console.error('Error eliminando gateway:', e)
-    alert(e.response?.data?.message || 'Error al eliminar el gateway')
+    console.error(e)
   }
 }
 </script>

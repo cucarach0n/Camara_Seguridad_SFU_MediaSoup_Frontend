@@ -136,6 +136,37 @@
               </span>
             </div>
 
+            <!-- Indicador de Avance de Postproceso IA del Día -->
+            <div
+              v-if="dayPostprocesoStats.total > 0"
+              class="mb-2.5 px-2.5 py-2 rounded-xl bg-zinc-950/60 border border-white/5 shrink-0"
+              :title="`Completados: ${dayPostprocesoStats.completados} · Pendientes: ${dayPostprocesoStats.pendientes}${dayPostprocesoStats.errores > 0 ? ' · Errores: ' + dayPostprocesoStats.errores : ''}`"
+            >
+              <div class="flex items-center justify-between text-[10px] mb-1">
+                <span class="font-semibold text-zinc-400 flex items-center gap-1">
+                  <span
+                    class="w-1.5 h-1.5 rounded-full"
+                    :class="dayPostprocesoStats.porcentaje >= 100
+                      ? 'bg-emerald-400'
+                      : dayPostprocesoStats.enProceso > 0
+                        ? 'bg-cyan-400 animate-ping'
+                        : 'bg-indigo-400'"
+                  ></span>
+                  Postproceso IA
+                </span>
+                <span class="font-mono font-bold" :class="dayPostprocesoStats.porcentaje >= 100 ? 'text-emerald-400' : 'text-teal-300'">
+                  {{ dayPostprocesoStats.completados }}/{{ dayPostprocesoStats.total }} ({{ dayPostprocesoStats.porcentaje }}%)
+                </span>
+              </div>
+              <div class="w-full h-1.5 rounded-full bg-zinc-900 overflow-hidden">
+                <div
+                  class="h-full rounded-full transition-all duration-300"
+                  :class="dayPostprocesoStats.porcentaje >= 100 ? 'bg-emerald-500' : 'bg-gradient-to-r from-indigo-500 to-teal-400'"
+                  :style="{ width: Math.min(100, dayPostprocesoStats.porcentaje) + '%' }"
+                ></div>
+              </div>
+            </div>
+
             <div class="flex-1 overflow-y-auto custom-scrollbar pr-1 space-y-1.5">
               <button
                 v-for="src in selectedDaySummary.sources"
@@ -215,6 +246,19 @@
             <span v-if="currentRecording && currentRecording.duracion_segundos" class="text-sm font-medium text-zinc-300">
               Duración: <span class="text-white font-mono">{{ formatTime(currentRecording.duracion_segundos) }}</span>
             </span>
+            <span
+              v-if="currentRecording?.postproceso?.estado === 'completado'"
+              class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+              :title="currentRecording.postproceso.modelo_version || 'Procesado por Qwen2.5-VL-3B-Instruct'"
+            >
+              Qwen IA ✓
+            </span>
+            <span
+              v-else-if="currentRecording?.postproceso?.estado === 'procesando'"
+              class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 animate-pulse"
+            >
+              Analizando en Colab...
+            </span>
             <span v-if="!currentRecording && selectedDate" class="text-sm text-zinc-500">
               Se seleccionó el día {{ formatDate(selectedDate) }}
             </span>
@@ -251,6 +295,15 @@
             >
             <span class="text-xs text-zinc-500 font-mono font-bold w-8 text-right">{{ zoomLevel }}x</span>
           </div>
+        </div>
+
+        <!-- Resumen Semántico del Clip (Qwen2.5-VL-3B) -->
+        <div
+          v-if="currentRecording?.postproceso?.resumen_clip"
+          class="mb-2 mx-2 px-3 py-1.5 rounded-xl bg-indigo-500/10 border border-indigo-400/25 text-xs text-zinc-200 flex items-start gap-2 shrink-0"
+        >
+          <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-300 shrink-0 mt-0.5">Resumen IA:</span>
+          <span class="leading-snug">{{ currentRecording.postproceso.resumen_clip }}</span>
         </div>
 
         <!-- Tira de Eventos IA del Clip Actual (salto al segundo exacto) -->
@@ -648,6 +701,11 @@ const enrichRecordings = (rawList) => {
     const widthPercent = Math.min(rawWidth, Math.max(0.01, 100 - leftPercent))
     const trackInfo = resolveRecordingTrack(g)
     const timeLabel = timeFormatter.format(d)
+    const postTag = g.postproceso?.estado === 'completado'
+      ? ' · Qwen IA ✓'
+      : g.postproceso?.estado === 'procesando'
+        ? ' · Analizando IA'
+        : ''
 
     return {
       ...g,
@@ -657,7 +715,7 @@ const enrichRecordings = (rawList) => {
       _timeLabel: timeLabel,
       _fullDateTime: dateTimeFormatter.format(d),
       _track: trackInfo,
-      _title: `${trackInfo.label} · ${timeLabel} (${formatTime(g.duracion_segundos)})`,
+      _title: `${trackInfo.label} · ${timeLabel} (${formatTime(g.duracion_segundos)})${postTag}`,
     }
   })
 
@@ -1029,6 +1087,25 @@ const selectedDaySummary = computed(() => {
     }
   })
   return { sources, totalClips }
+})
+
+const dayPostprocesoStats = computed(() => {
+  let total = 0
+  let completados = 0
+  let enProceso = 0
+  let errores = 0
+  for (const track of dayTrackList.value) {
+    for (const rec of track.recordings) {
+      total++
+      const st = rec.postproceso?.estado
+      if (st === 'completado') completados++
+      else if (st === 'procesando') enProceso++
+      else if (st === 'error') errores++
+    }
+  }
+  const pendientes = Math.max(0, total - completados - enProceso - errores)
+  const porcentaje = total > 0 ? Math.round((completados / total) * 100) : 0
+  return { total, completados, enProceso, errores, pendientes, porcentaje }
 })
 
 const storeMonthSummary = (monthKey, daysArr) => {
