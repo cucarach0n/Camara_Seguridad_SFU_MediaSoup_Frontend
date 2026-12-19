@@ -167,6 +167,48 @@
               </div>
             </div>
 
+            <!-- Indicador de Continuidad / SLA DVR del Día (Fase 4) -->
+            <div
+              v-if="dayContinuity"
+              class="mb-2.5 px-2.5 py-2 rounded-xl bg-zinc-950/60 border border-white/5 shrink-0"
+            >
+              <div class="flex items-center justify-between text-[10px]">
+                <span class="font-semibold text-zinc-400 flex items-center gap-1">
+                  <span
+                    class="w-1.5 h-1.5 rounded-full"
+                    :class="dayContinuity.globalSlaPercent >= 99.5 ? 'bg-emerald-400' : dayContinuity.globalSlaPercent >= 95 ? 'bg-amber-400' : 'bg-rose-400'"
+                  ></span>
+                  Continuidad DVR
+                </span>
+                <div class="flex items-center gap-1.5">
+                  <span
+                    class="font-mono font-bold"
+                    :class="dayContinuity.globalSlaPercent >= 99.5 ? 'text-emerald-400' : dayContinuity.globalSlaPercent >= 95 ? 'text-amber-300' : 'text-rose-400'"
+                  >
+                    {{ dayContinuity.globalSlaPercent.toFixed(1) }}%
+                  </span>
+                  <button
+                    v-if="dayContinuity.totalGaps > 0"
+                    type="button"
+                    @click="showDayGaps = !showDayGaps"
+                    class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-mono cursor-pointer hover:bg-amber-500/25"
+                  >
+                    {{ dayContinuity.totalGaps }} {{ dayContinuity.totalGaps === 1 ? 'hueco' : 'huecos' }}
+                  </button>
+                </div>
+              </div>
+              <div v-if="showDayGaps && dayContinuityGaps.length > 0" class="mt-2 pt-2 border-t border-white/5 space-y-1 max-h-24 overflow-y-auto custom-scrollbar">
+                <div
+                  v-for="(gap, idx) in dayContinuityGaps"
+                  :key="idx"
+                  class="flex items-center justify-between text-[10px] text-zinc-400 font-mono"
+                >
+                  <span class="truncate pr-1 text-zinc-300">{{ gap.cameraName }}</span>
+                  <span class="shrink-0 text-amber-300">{{ gap.startLabel }}–{{ gap.endLabel }}</span>
+                </div>
+              </div>
+            </div>
+
             <div class="flex-1 overflow-y-auto custom-scrollbar pr-1 space-y-1.5">
               <button
                 v-for="src in selectedDaySummary.sources"
@@ -533,6 +575,41 @@ const timelineContainer = ref(null)
 // Estado de detecciones IA (YOLO)
 const dayDetections = shallowRef([])
 const dayDetectionsTruncated = ref(false)
+const dayContinuity = ref(null)
+const showDayGaps = ref(false)
+const dayContinuityCache = new Map()
+
+const dayContinuityGaps = computed(() => {
+  if (!dayContinuity.value?.cameras) return []
+  const list = []
+  for (const cam of dayContinuity.value.cameras) {
+    for (const g of cam.gaps || []) {
+      list.push({ ...g, cameraName: cam.nombre })
+    }
+  }
+  return list
+})
+
+const fetchDayContinuity = async (dateStr) => {
+  showDayGaps.value = false
+  if (!dateStr) {
+    dayContinuity.value = null
+    return
+  }
+  if (dayContinuityCache.has(dateStr)) {
+    dayContinuity.value = dayContinuityCache.get(dateStr)
+    return
+  }
+  try {
+    const res = await http.get('/dvr-health/continuity', { params: { fecha: dateStr } })
+    dayContinuity.value = res.data || null
+    if (res.data) {
+      dayContinuityCache.set(dateStr, res.data)
+    }
+  } catch {
+    dayContinuity.value = null
+  }
+}
 const clipDetections = shallowRef([])
 const selectedCategory = ref('all')
 const activeDetectionId = ref(null)
@@ -1198,8 +1275,9 @@ const selectDate = async (dateStr, syncCalendar = false, preferredRecordingId = 
     return
   }
 
-  // Cargar detecciones del día en paralelo con las grabaciones del día
+  // Cargar detecciones y auditoría de continuidad del día en paralelo con las grabaciones
   fetchDayDetections(dateStr)
+  fetchDayContinuity(dateStr)
 
   const hasCached = dayRecordingsCache.has(dateStr)
   if (!hasCached) {

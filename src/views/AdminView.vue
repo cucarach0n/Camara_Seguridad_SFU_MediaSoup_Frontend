@@ -54,6 +54,26 @@
 
         <button
           type="button"
+          @click="activeTab = 'salud-dvr'"
+          class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center gap-2"
+          :class="activeTab === 'salud-dvr'
+            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-inner'
+            : 'text-zinc-400 hover:text-white hover:bg-white/5 border border-transparent'"
+        >
+          <span>Salud DVR</span>
+          <span
+            v-if="dvrHealthSummary"
+            class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border"
+            :class="dvrHealthSummary.globalSlaPercent >= 99.5
+              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+              : 'bg-amber-500/15 text-amber-300 border-amber-500/30'"
+          >
+            {{ dvrHealthSummary.globalSlaPercent.toFixed(1) }}%
+          </span>
+        </button>
+
+        <button
+          type="button"
           @click="activeTab = 'logs'"
           class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center gap-2"
           :class="activeTab === 'logs'
@@ -70,6 +90,14 @@
       <PostprocesoMonitor
         :active="activeTab === 'postproceso'"
         @stats-updated="postprocesoSummary = $event"
+      />
+    </div>
+
+    <!-- TAB: SALUD DVR (Fase 4) -->
+    <div v-show="activeTab === 'salud-dvr'">
+      <DvrHealthMonitor
+        :active="activeTab === 'salud-dvr'"
+        @summary-updated="dvrHealthSummary = $event"
       />
     </div>
 
@@ -271,15 +299,17 @@
 import { ref, computed, onMounted } from 'vue'
 import { http } from '../api/http'
 import PostprocesoMonitor from '../components/PostprocesoMonitor.vue'
+import DvrHealthMonitor from '../components/DvrHealthMonitor.vue'
 
 const activeTab = ref('postproceso')
 const postprocesoSummary = ref(null)
+const dvrHealthSummary = ref(null)
 
 const usuarios = ref([])
 const gateways = ref([])
 const logs = ref([])
 const expandedLogId = ref(null)
-const logOriginFilters = ['Todos', 'POSTPROCESO', 'IA', 'DVR']
+const logOriginFilters = ['Todos', 'POSTPROCESO', 'IA', 'DVR', 'DVR_AUDIT', 'DVR_EDGE', 'DVR_STATE']
 const selectedLogOrigin = ref('Todos')
 
 const filteredLogs = computed(() => {
