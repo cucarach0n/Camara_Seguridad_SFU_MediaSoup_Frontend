@@ -232,6 +232,22 @@
           <div class="px-2.5 py-1 bg-zinc-950/80 rounded-lg text-[11px] font-bold text-zinc-400 border border-white/5 shadow-inner">
             <span class="text-teal-400">{{ cameras.length }}</span> ACTIVAS
           </div>
+          <!-- Indicador de Vista Foco PTZ en mosaicos de escritorio -->
+          <div
+            v-if="isPtzFocusMode && activePtzCam"
+            class="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-purple-500/15 border border-purple-400/35 text-[11px] font-bold text-purple-200"
+          >
+            <span class="w-1.5 h-1.5 rounded-full bg-purple-400 animate-pulse"></span>
+            <span class="hidden sm:inline truncate max-w-[160px]">Foco PTZ · {{ activePtzCam.name }}</span>
+            <button
+              type="button"
+              @click="closePtzPanel"
+              class="px-2 py-0.5 rounded bg-purple-500/30 hover:bg-purple-500/50 text-white text-[10px] font-bold transition-colors cursor-pointer"
+              title="Salir de vista foco PTZ y volver al mosaico"
+            >
+              Volver al mosaico
+            </button>
+          </div>
         </div>
 
         <!-- Selector de Mosaico + Cajas IA + Pantalla Completa del Muro -->
@@ -276,23 +292,41 @@
       
       <div
         class="grid gap-3 flex-1 min-h-0 overflow-y-auto custom-scrollbar pr-1"
-        :class="[gridColsClass, isSingleCameraView ? 'grid-rows-1' : 'content-start']"
+        :class="[
+          gridColsClass,
+          isSingleCameraView ? 'grid-rows-1' : 'content-start',
+          isMobileViewport && activePtzCamId ? 'pb-[55dvh]' : '',
+        ]"
       >
         <div
           v-for="cam in cameras"
           :key="cam.id"
           :id="'cam-tile-' + cam.id"
-          class="bg-black overflow-hidden relative shadow-[0_0_15px_rgba(0,0,0,0.5)] group ring-1 ring-white/10 hover:ring-teal-500/50 transition-all duration-300"
+          @click="handleTileTap(cam.id)"
+          class="@container bg-black overflow-hidden relative shadow-[0_0_15px_rgba(0,0,0,0.5)] group transition-all duration-300"
           :class="[
-            String(fullscreenCamId) === String(cam.id)
-              ? 'w-full h-full rounded-none ring-0'
-              : (isSingleCameraView ? 'w-full h-full min-h-[280px] rounded-2xl' : 'aspect-video w-full rounded-2xl')
+            isPtzFocusMode && String(activePtzCamId) !== String(cam.id) ? 'hidden' : '',
+            String(pseudoFullscreenCamId) === String(cam.id)
+              ? 'fixed inset-0 z-[60] w-screen h-dvh rounded-none ring-0'
+              : String(fullscreenCamId) === String(cam.id)
+                ? 'w-full h-full rounded-none ring-0'
+                : (isSingleCameraView
+                    ? 'w-full h-full min-h-[280px] rounded-2xl'
+                    : 'aspect-video w-full rounded-2xl'),
+            isTileFullscreen(cam.id)
+              ? ''
+              : (isPtzOpen(cam.id)
+                  ? 'ring-2 ring-purple-500/70'
+                  : 'ring-1 ring-white/10 hover:ring-teal-500/50'),
           ]"
         >
-          <video :id="'video-' + cam.id" autoplay playsinline 
+          <video
+            :id="'video-' + cam.id"
+            autoplay
+            playsinline
             class="w-full h-full transition-all duration-300"
             :class="videoZoom[cam.id] ? 'object-contain' : 'object-cover'"
-            @dblclick="toggleZoom(cam.id)"
+            @dblclick="handleVideoDblClick(cam.id)"
             @loadedmetadata="renderCameraOverlay(cam.id)"
             @volumechange="syncVideoVolumeState(cam.id)"
             @enterpictureinpicture="handleEnterPiP(cam.id)"
@@ -304,61 +338,119 @@
             :id="'overlay-' + cam.id"
             class="absolute inset-0 w-full h-full pointer-events-none z-10"
           ></canvas>
-          
-          <!-- Controles en Hover (para no ensuciar la vista) -->
-          <div
-            @click.stop
-            @dblclick.stop
-            class="absolute inset-x-0 bottom-0 p-3 sm:p-4 bg-gradient-to-t from-black/90 via-black/45 to-transparent opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-300 flex justify-between items-end gap-2 z-20"
-          >
-            <div class="flex items-center gap-2 min-w-0">
-              <span class="w-2 h-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)] animate-pulse shrink-0"></span>
-              <span class="text-white font-bold text-sm tracking-wide shadow-black drop-shadow-md truncate">{{ cam.name }}</span>
-            </div>
-            
-            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              <!-- Control de Volumen y Silencio -->
-              <div class="flex items-center gap-1.5 px-1.5 py-1 bg-white/10 hover:bg-white/15 rounded-lg backdrop-blur-sm border border-white/10 transition-colors">
-                <button
-                  type="button"
-                  @click="toggleMute(cam.id)"
-                  class="p-0.5 rounded transition-colors cursor-pointer"
-                  :class="isCameraMuted(cam.id) ? 'text-rose-400 hover:text-rose-300' : 'text-white hover:text-teal-300'"
-                  :title="isCameraMuted(cam.id) ? 'Activar sonido' : 'Silenciar'"
-                >
-                  <svg v-if="isCameraMuted(cam.id)" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path>
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"></path>
-                  </svg>
-                  <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path>
-                  </svg>
-                </button>
-                <input
-                  type="range"
-                  min="0"
-                  max="1"
-                  step="0.05"
-                  :value="getEffectiveVolume(cam.id)"
-                  @input="setCameraVolume(cam.id, $event.target.value)"
-                  class="w-14 sm:w-20 h-1 accent-teal-400 cursor-pointer bg-white/25 rounded-lg"
-                  :title="`Volumen: ${Math.round(getEffectiveVolume(cam.id) * 100)}%`"
-                  aria-label="Control de volumen"
-                >
-              </div>
 
-              <!-- Botón Chat de Sucesos Gemini (Personas por hora · solo RTSP) -->
+          <!-- Banda Superior: Identidad de cámara + Indicadores pasivos -->
+          <div class="absolute inset-x-0 top-0 p-2.5 sm:p-3 flex items-start justify-between gap-2 z-20 pointer-events-none">
+            <div
+              v-show="!geminiChatOpen[cam.id]"
+              class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-sm border border-white/10 max-w-[78%] shadow-md"
+            >
+              <span class="w-2 h-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)] animate-pulse shrink-0"></span>
+              <span class="text-white font-bold text-xs sm:text-sm tracking-wide truncate">{{ cam.name }}</span>
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0 ml-auto">
+              <!-- Indicador pasivo de silencio cuando el HUD está oculto -->
+              <span
+                v-if="isCameraMuted(cam.id) && !isHudVisible(cam.id)"
+                class="w-7 h-7 rounded-full bg-black/55 backdrop-blur-sm border border-rose-500/30 text-rose-400 flex items-center justify-center shadow"
+                title="Cámara silenciada"
+              >
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path>
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"></path>
+                </svg>
+              </span>
+
+              <!-- Indicador pasivo de eventos Gemini sin leer -->
+              <span
+                v-if="(geminiUnreadByCam[cam.id] || 0) > 0 && !geminiChatOpen[cam.id] && !isHudVisible(cam.id)"
+                class="px-2 py-0.5 rounded-full bg-indigo-600/90 border border-indigo-300/40 text-white text-[10px] font-black shadow"
+                title="Sucesos Gemini sin leer"
+              >
+                {{ geminiUnreadByCam[cam.id] > 99 ? '99+' : geminiUnreadByCam[cam.id] }}
+              </span>
+
+              <!-- Botón rápido de salida en Pseudo-Fullscreen (iOS Safari / móvil) -->
+              <button
+                v-if="String(pseudoFullscreenCamId) === String(cam.id)"
+                type="button"
+                @click.stop="exitPseudoFullscreen"
+                class="pointer-events-auto px-3 py-1.5 rounded-full bg-black/70 hover:bg-black/90 text-white border border-white/20 text-xs font-bold flex items-center gap-1.5 shadow-lg cursor-pointer"
+                title="Salir de pantalla completa"
+              >
+                <svg class="w-3.5 h-3.5 text-rose-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+                <span>Salir</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Banda Inferior: Controles adaptativos por @container (Tap-to-Toggle en móvil / Hover en escritorio) -->
+          <div
+            @click.stop="touchHudActivity(cam.id)"
+            @dblclick.stop
+            @pointerdown="touchHudActivity(cam.id)"
+            class="absolute inset-x-0 bottom-0 px-2.5 sm:px-3.5 pb-2.5 sm:pb-3 pt-8 bg-gradient-to-t from-black/90 via-black/55 to-transparent transition-opacity duration-200 flex items-center justify-between gap-2 z-20"
+            :class="hudVisibilityClass(cam.id)"
+          >
+            <!-- Izquierda: Audio (Mute en táctiles / Slider expandible en escritorio) -->
+            <div
+              class="group/vol flex items-center bg-white/10 hover:bg-white/15 rounded-xl backdrop-blur-sm border border-white/10 transition-colors shrink-0"
+              :class="!isCoarsePointer ? 'pr-0 @sm:hover:pr-2 @sm:focus-within:pr-2 @lg:pr-2.5' : ''"
+            >
+              <button
+                type="button"
+                @click="toggleMute(cam.id)"
+                class="flex items-center justify-center rounded-xl transition-colors cursor-pointer shrink-0"
+                :class="[
+                  hudButtonSizeClass,
+                  isCameraMuted(cam.id) ? 'text-rose-400 hover:text-rose-300' : 'text-white hover:text-teal-300',
+                ]"
+                :title="isCameraMuted(cam.id) ? 'Activar sonido' : 'Silenciar'"
+                :aria-label="isCameraMuted(cam.id) ? 'Activar sonido' : 'Silenciar'"
+              >
+                <svg v-if="isCameraMuted(cam.id)" class="w-5 h-5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path>
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"></path>
+                </svg>
+                <svg v-else class="w-5 h-5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path>
+                </svg>
+              </button>
+              <input
+                v-if="!isCoarsePointer"
+                type="range"
+                min="0"
+                max="1"
+                step="0.05"
+                :value="getEffectiveVolume(cam.id)"
+                @input="setCameraVolume(cam.id, $event.target.value)"
+                class="hidden @sm:block h-1 accent-teal-400 cursor-pointer bg-white/25 rounded-lg transition-all duration-200 w-0 opacity-0 group-hover/vol:w-16 group-hover/vol:opacity-100 focus:w-16 focus:opacity-100 @lg:w-20 @lg:opacity-100"
+                :title="`Volumen: ${Math.round(getEffectiveVolume(cam.id) * 100)}%`"
+                aria-label="Control de volumen"
+              >
+            </div>
+
+            <!-- Derecha: Acciones adaptativas -->
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <!-- Botón Chat Gemini: directo desde @sm, dentro de menú ⋯ en < @sm -->
               <button
                 v-if="cam.type === 'rtsp'"
                 type="button"
                 @click="toggleGeminiChat(cam.id)"
-                class="relative p-1.5 rounded-lg backdrop-blur-sm transition-colors border cursor-pointer"
-                :class="geminiChatOpen[cam.id]
-                  ? 'bg-indigo-500/85 border-indigo-300 text-white'
-                  : 'bg-white/10 hover:bg-white/20 text-white border-white/10'"
+                class="hidden @sm:inline-flex relative items-center justify-center rounded-xl backdrop-blur-sm transition-colors border cursor-pointer"
+                :class="[
+                  hudButtonSizeClass,
+                  geminiChatOpen[cam.id]
+                    ? 'bg-indigo-500/85 border-indigo-300 text-white'
+                    : 'bg-white/10 hover:bg-white/20 text-white border-white/10',
+                ]"
                 :title="geminiChatOpen[cam.id] ? 'Ocultar chat de sucesos Gemini' : 'Ver sucesos Gemini de hoy (Personas por hora)'"
+                aria-label="Chat de sucesos Gemini"
               >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg class="w-5 h-5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"></path>
                 </svg>
                 <span
@@ -369,41 +461,174 @@
                 </span>
               </button>
 
+              <!-- Botón PTZ: siempre visible directamente si la cámara soporta PTZ -->
               <button
                 v-if="cam.type === 'rtsp' && getRtspMeta(cam.id)?.soportaPtz"
                 type="button"
                 @click="togglePtzPanel(cam.id)"
-                class="p-1.5 rounded-lg backdrop-blur-sm transition-colors border cursor-pointer"
-                :class="ptzOpen[cam.id] ? 'bg-purple-500/80 border-purple-300 text-white' : 'bg-white/10 hover:bg-white/20 text-white border-white/10'"
-                title="Controles PTZ y Presets"
+                class="inline-flex items-center justify-center rounded-xl backdrop-blur-sm transition-colors border cursor-pointer"
+                :class="[
+                  hudButtonSizeClass,
+                  isPtzOpen(cam.id)
+                    ? 'bg-purple-500/85 border-purple-300 text-white shadow-lg shadow-purple-500/30'
+                    : 'bg-white/10 hover:bg-white/20 text-white border-white/10',
+                ]"
+                :title="isPtzOpen(cam.id) ? 'Cerrar controles PTZ' : 'Abrir controles PTZ (Joystick y Presets)'"
+                aria-label="Controles PTZ"
               >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l4-4 4 4m0 6l-4 4-4-4m-6-2l-4-4 4-4m12 8l4-4-4-4"></path></svg>
+                <svg class="w-5 h-5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l4-4 4 4m0 6l-4 4-4-4m-6-2l-4-4 4-4m12 8l4-4-4-4"></path>
+                </svg>
               </button>
-              <button type="button" @click="toggleZoom(cam.id)" class="p-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg backdrop-blur-sm transition-colors border border-white/10 cursor-pointer" title="Alternar Zoom">
-                <svg v-if="videoZoom[cam.id]" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7"></path></svg>
-                <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM13 10H7"></path></svg>
+
+              <!-- Botón Ajustar Encuadre (Cover/Contain): directo desde @lg, en menú ⋯ en < @lg -->
+              <button
+                type="button"
+                @click="toggleZoom(cam.id)"
+                class="hidden @lg:inline-flex items-center justify-center rounded-xl backdrop-blur-sm transition-colors border cursor-pointer"
+                :class="[
+                  hudButtonSizeClass,
+                  videoZoom[cam.id]
+                    ? 'bg-teal-500/25 border-teal-400/50 text-teal-200'
+                    : 'bg-white/10 hover:bg-white/20 text-white border-white/10',
+                ]"
+                :title="videoZoom[cam.id] ? 'Rellenar marco (recortar bordes)' : 'Ver encuadre completo (sin recorte)'"
+                aria-label="Ajustar encuadre"
+              >
+                <svg v-if="videoZoom[cam.id]" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V6a2 2 0 012-2h2M4 16v2a2 2 0 002 2h2m8-16h2a2 2 0 012 2v2m-4 12h2a2 2 0 002-2v-2M8 8h8v8H8z" />
+                </svg>
+                <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V6a2 2 0 012-2h2M4 16v2a2 2 0 002 2h2m8-16h2a2 2 0 012 2v2m-4 12h2a2 2 0 002-2v-2" />
+                </svg>
               </button>
+
+              <!-- Botón Picture-in-Picture: directo desde @lg, en menú ⋯ en < @lg -->
               <button
                 v-if="isPipSupported"
                 type="button"
                 @click="togglePictureInPicture(cam.id)"
-                class="p-1.5 rounded-lg backdrop-blur-sm transition-colors border cursor-pointer"
-                :class="String(pipCameraId) === String(cam.id) ? 'bg-teal-500/85 border-teal-300 text-zinc-950' : 'bg-white/10 hover:bg-white/20 text-white border-white/10'"
+                class="hidden @lg:inline-flex items-center justify-center rounded-xl backdrop-blur-sm transition-colors border cursor-pointer"
+                :class="[
+                  hudButtonSizeClass,
+                  String(pipCameraId) === String(cam.id)
+                    ? 'bg-teal-500/85 border-teal-300 text-zinc-950'
+                    : 'bg-white/10 hover:bg-white/20 text-white border-white/10',
+                ]"
                 :title="String(pipCameraId) === String(cam.id) ? 'Salir de Picture-in-Picture' : 'Picture-in-Picture'"
+                aria-label="Picture-in-Picture"
               >
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <rect x="3" y="5" width="18" height="14" rx="2" stroke-width="2"></rect>
                   <rect x="12" y="11" width="7" height="5" rx="1" fill="currentColor" stroke="none"></rect>
                 </svg>
               </button>
+
+              <!-- Menú contextual "Más" (⋯): visible cuando el tile es < @lg -->
+              <div class="relative inline-flex @lg:hidden">
+                <button
+                  type="button"
+                  @click.stop="toggleOverflowMenu(cam.id)"
+                  class="relative inline-flex items-center justify-center rounded-xl backdrop-blur-sm transition-colors border cursor-pointer"
+                  :class="[
+                    hudButtonSizeClass,
+                    String(openMenuCamId) === String(cam.id)
+                      ? 'bg-teal-500/80 border-teal-300 text-zinc-950'
+                      : 'bg-white/10 hover:bg-white/20 text-white border-white/10',
+                  ]"
+                  title="Más opciones"
+                  aria-label="Más opciones"
+                  :aria-expanded="String(openMenuCamId) === String(cam.id)"
+                >
+                  <svg class="w-5 h-5 sm:w-4 sm:h-4" fill="currentColor" viewBox="0 0 24 24">
+                    <circle cx="5" cy="12" r="2"></circle>
+                    <circle cx="12" cy="12" r="2"></circle>
+                    <circle cx="19" cy="12" r="2"></circle>
+                  </svg>
+                  <!-- Punto de notificación Gemini cuando Gemini está dentro del menú (< @sm) -->
+                  <span
+                    v-if="cam.type === 'rtsp' && (geminiUnreadByCam[cam.id] || 0) > 0 && !geminiChatOpen[cam.id]"
+                    class="@sm:hidden absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-indigo-500 ring-2 ring-zinc-950"
+                  ></span>
+                </button>
+
+                <!-- Popover de opciones agrupadas -->
+                <div
+                  v-if="String(openMenuCamId) === String(cam.id)"
+                  @click.stop
+                  class="absolute bottom-full right-0 mb-2 w-56 bg-zinc-950/95 backdrop-blur-xl border border-white/15 rounded-2xl p-1.5 shadow-2xl z-40 flex flex-col gap-1"
+                >
+                  <!-- Chat Gemini (solo visible aquí en < @sm) -->
+                  <button
+                    v-if="cam.type === 'rtsp'"
+                    type="button"
+                    @click="handleMenuAction(cam.id, () => toggleGeminiChat(cam.id))"
+                    class="@sm:hidden w-full min-h-[42px] px-3 rounded-xl text-left text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                    :class="geminiChatOpen[cam.id] ? 'bg-indigo-500/20 text-indigo-200' : 'text-zinc-200 hover:bg-white/10'"
+                  >
+                    <span class="flex items-center gap-2.5">
+                      <svg class="w-4 h-4 text-indigo-300 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"></path>
+                      </svg>
+                      <span>Sucesos Gemini</span>
+                    </span>
+                    <span
+                      v-if="(geminiUnreadByCam[cam.id] || 0) > 0 && !geminiChatOpen[cam.id]"
+                      class="px-1.5 py-0.5 rounded-full bg-indigo-500 text-white text-[10px] font-black"
+                    >
+                      {{ geminiUnreadByCam[cam.id] > 99 ? '99+' : geminiUnreadByCam[cam.id] }}
+                    </span>
+                  </button>
+
+                  <!-- Ajustar encuadre (Cover / Contain) -->
+                  <button
+                    type="button"
+                    @click="handleMenuAction(cam.id, () => toggleZoom(cam.id))"
+                    class="w-full min-h-[42px] px-3 rounded-xl text-left text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                    :class="videoZoom[cam.id] ? 'bg-teal-500/15 text-teal-200' : 'text-zinc-200 hover:bg-white/10'"
+                  >
+                    <span class="flex items-center gap-2.5">
+                      <svg class="w-4 h-4 text-teal-300 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V6a2 2 0 012-2h2M4 16v2a2 2 0 002 2h2m8-16h2a2 2 0 012 2v2m-4 12h2a2 2 0 002-2v-2" />
+                      </svg>
+                      <span>{{ videoZoom[cam.id] ? 'Rellenar marco' : 'Encuadre completo' }}</span>
+                    </span>
+                  </button>
+
+                  <!-- Picture-in-Picture -->
+                  <button
+                    v-if="isPipSupported"
+                    type="button"
+                    @click="handleMenuAction(cam.id, () => togglePictureInPicture(cam.id))"
+                    class="w-full min-h-[42px] px-3 rounded-xl text-left text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                    :class="String(pipCameraId) === String(cam.id) ? 'bg-teal-500/15 text-teal-200' : 'text-zinc-200 hover:bg-white/10'"
+                  >
+                    <span class="flex items-center gap-2.5">
+                      <svg class="w-4 h-4 text-zinc-300 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <rect x="3" y="5" width="18" height="14" rx="2" stroke-width="2"></rect>
+                        <rect x="12" y="11" width="7" height="5" rx="1" fill="currentColor" stroke="none"></rect>
+                      </svg>
+                      <span>{{ String(pipCameraId) === String(cam.id) ? 'Salir de PiP' : 'Picture-in-Picture' }}</span>
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Botón Fullscreen (nativo + fallback Pseudo-Fullscreen CSS en iOS Safari) -->
               <button
                 type="button"
-                @click="toggleFullscreen('cam-tile-' + cam.id)"
-                class="p-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg backdrop-blur-sm transition-colors border border-white/10 cursor-pointer"
-                :title="String(fullscreenCamId) === String(cam.id) ? 'Salir de Pantalla Completa' : 'Pantalla Completa'"
+                @click="toggleFullscreen(cam.id)"
+                class="inline-flex items-center justify-center bg-white/10 hover:bg-white/20 text-white rounded-xl backdrop-blur-sm transition-colors border border-white/10 cursor-pointer"
+                :class="hudButtonSizeClass"
+                :title="isTileFullscreen(cam.id) ? 'Salir de Pantalla Completa' : 'Pantalla Completa'"
+                :aria-label="isTileFullscreen(cam.id) ? 'Salir de Pantalla Completa' : 'Pantalla Completa'"
               >
-                <svg v-if="String(fullscreenCamId) !== String(cam.id)" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"></path></svg>
-                <svg v-else class="w-4 h-4 text-rose-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 9V4H4m0 0l5 5M15 9V4h5m0 0l-5 5M9 15v5H4m0 0l5-5M15 15v5h5m0 0l-5-5"></path></svg>
+                <svg v-if="!isTileFullscreen(cam.id)" class="w-5 h-5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"></path>
+                </svg>
+                <svg v-else class="w-5 h-5 sm:w-4 sm:h-4 text-rose-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 9V4H4m0 0l5 5M15 9V4h5m0 0l-5 5M9 15v5H4m0 0l5-5M15 15v5h5m0 0l-5-5"></path>
+                </svg>
               </button>
             </div>
           </div>
@@ -421,132 +646,23 @@
             @open-config="openGeminiConfigForCamera(cam.id)"
           />
 
-          <!-- Overlay Flotante de Control PTZ + Presets (Fase 2) -->
-          <div
-            v-if="cam.type === 'rtsp' && ptzOpen[cam.id]"
-            @click.stop
-            @dblclick.stop
-            class="absolute top-3 right-3 z-30 w-52 bg-zinc-950/85 backdrop-blur-md border border-white/15 rounded-2xl p-3 shadow-2xl flex flex-col gap-2.5"
-          >
-            <div class="flex items-center justify-between">
-              <span class="text-[10px] font-black uppercase tracking-wider text-purple-300">Control PTZ</span>
-              <button @click="togglePtzPanel(cam.id)" class="text-zinc-400 hover:text-white text-xs px-1 cursor-pointer">&times;</button>
-            </div>
-
-            <!-- D-Pad Direccional -->
-            <div class="grid grid-cols-3 gap-1 w-28 mx-auto">
-              <div></div>
-              <button
-                type="button"
-                @pointerdown.prevent="ptzMove(cam.id, 0, 0.5, 0)"
-                @pointerup="ptzStop(cam.id)"
-                @pointerleave="ptzStop(cam.id)"
-                @pointercancel="ptzStop(cam.id)"
-                class="h-8 rounded-lg bg-zinc-800 hover:bg-purple-600 text-white flex items-center justify-center transition-colors active:scale-95 cursor-pointer select-none"
-                title="Arriba"
-              >▲</button>
-              <div></div>
-
-              <button
-                type="button"
-                @pointerdown.prevent="ptzMove(cam.id, -0.5, 0, 0)"
-                @pointerup="ptzStop(cam.id)"
-                @pointerleave="ptzStop(cam.id)"
-                @pointercancel="ptzStop(cam.id)"
-                class="h-8 rounded-lg bg-zinc-800 hover:bg-purple-600 text-white flex items-center justify-center transition-colors active:scale-95 cursor-pointer select-none"
-                title="Izquierda"
-              >◀</button>
-              <button
-                type="button"
-                @click="ptzGotoHome(cam.id)"
-                class="h-8 rounded-lg bg-zinc-900 hover:bg-teal-600 text-teal-400 hover:text-white border border-white/10 text-[10px] font-bold flex items-center justify-center transition-colors cursor-pointer"
-                title="Ir a posición Home"
-              >⌂</button>
-              <button
-                type="button"
-                @pointerdown.prevent="ptzMove(cam.id, 0.5, 0, 0)"
-                @pointerup="ptzStop(cam.id)"
-                @pointerleave="ptzStop(cam.id)"
-                @pointercancel="ptzStop(cam.id)"
-                class="h-8 rounded-lg bg-zinc-800 hover:bg-purple-600 text-white flex items-center justify-center transition-colors active:scale-95 cursor-pointer select-none"
-                title="Derecha"
-              >▶</button>
-
-              <div></div>
-              <button
-                type="button"
-                @pointerdown.prevent="ptzMove(cam.id, 0, -0.5, 0)"
-                @pointerup="ptzStop(cam.id)"
-                @pointerleave="ptzStop(cam.id)"
-                @pointercancel="ptzStop(cam.id)"
-                class="h-8 rounded-lg bg-zinc-800 hover:bg-purple-600 text-white flex items-center justify-center transition-colors active:scale-95 cursor-pointer select-none"
-                title="Abajo"
-              >▼</button>
-              <div></div>
-            </div>
-
-            <!-- Zoom -->
-            <div class="grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                @pointerdown.prevent="ptzMove(cam.id, 0, 0, 0.5)"
-                @pointerup="ptzStop(cam.id)"
-                @pointerleave="ptzStop(cam.id)"
-                @pointercancel="ptzStop(cam.id)"
-                class="py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[11px] font-bold cursor-pointer select-none"
-              >Zoom +</button>
-              <button
-                type="button"
-                @pointerdown.prevent="ptzMove(cam.id, 0, 0, -0.5)"
-                @pointerup="ptzStop(cam.id)"
-                @pointerleave="ptzStop(cam.id)"
-                @pointercancel="ptzStop(cam.id)"
-                class="py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[11px] font-bold cursor-pointer select-none"
-              >Zoom -</button>
-            </div>
-
-            <!-- Presets -->
-            <div class="border-t border-white/10 pt-2">
-              <div class="flex items-center justify-between mb-1">
-                <span class="text-[10px] font-bold text-zinc-400">Presets</span>
-                <button @click="loadPresets(cam.id)" class="text-[10px] text-teal-400 hover:underline cursor-pointer">Actualizar</button>
-              </div>
-              <div v-if="(ptzPresets[cam.id] || []).length > 0" class="flex flex-wrap gap-1 max-h-16 overflow-y-auto mb-1.5">
-                <div
-                  v-for="p in ptzPresets[cam.id]"
-                  :key="p.token"
-                  class="flex items-center bg-zinc-800/90 border border-white/10 rounded-md overflow-hidden"
-                >
-                  <button
-                    type="button"
-                    @click="ptzGotoPreset(cam.id, p.token)"
-                    class="px-1.5 py-0.5 text-[10px] text-zinc-200 hover:bg-teal-500/20 hover:text-teal-300 cursor-pointer"
-                  >{{ p.name }}</button>
-                  <button
-                    type="button"
-                    @click="ptzRemovePreset(cam.id, p.token)"
-                    class="px-1 py-0.5 text-[10px] text-zinc-500 hover:text-red-400 cursor-pointer"
-                    title="Eliminar preset"
-                  >&times;</button>
-                </div>
-              </div>
-              <div class="flex gap-1">
-                <input
-                  v-model="newPresetNames[cam.id]"
-                  type="text"
-                  placeholder="Nuevo preset..."
-                  class="flex-1 min-w-0 bg-zinc-900 border border-white/10 rounded-md px-2 py-1 text-[10px] text-white outline-none focus:border-purple-400"
-                  @keyup.enter="ptzCreatePreset(cam.id)"
-                >
-                <button
-                  type="button"
-                  @click="ptzCreatePreset(cam.id)"
-                  class="px-2 py-1 rounded-md bg-purple-600 hover:bg-purple-500 text-white text-[10px] font-bold cursor-pointer"
-                  title="Guardar posición actual como preset"
-                >+</button>
-              </div>
-            </div>
-          </div>
+          <!-- Control PTZ adaptativo (HUD Joystick 360° en escritorio / Bottom Sheet en móvil) -->
+          <PtzControlPanel
+            v-if="cam.type === 'rtsp' && isPtzOpen(cam.id)"
+            :camera-id="cam.id"
+            :camera-name="cam.name"
+            :presets="ptzPresets[cam.id] || []"
+            :mode="isMobileViewport ? 'sheet' : 'hud'"
+            :is-focus-active="isPtzFocusMode"
+            @close="closePtzPanel"
+            @move="(v) => ptzMove(cam.id, v.x, v.y, v.zoom)"
+            @stop="ptzStop(cam.id)"
+            @home="ptzGotoHome(cam.id)"
+            @refresh-presets="loadPresets(cam.id)"
+            @goto-preset="(token) => ptzGotoPreset(cam.id, token)"
+            @create-preset="(name) => ptzCreatePreset(cam.id, name)"
+            @remove-preset="(token) => ptzRemovePreset(cam.id, token)"
+          />
         </div>
         
         <div v-if="cameras.length === 0" class="col-span-full h-64 border-2 border-dashed border-white/10 rounded-2xl flex flex-col items-center justify-center gap-4 bg-zinc-950/30">
@@ -887,7 +1003,7 @@
       <!-- Toast de notificaciones ONVIF -->
       <div
         v-if="onvifToast"
-        class="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl border shadow-2xl text-xs font-semibold backdrop-blur-md transition-all"
+        class="fixed bottom-5 right-5 z-[80] px-4 py-3 rounded-xl border shadow-2xl text-xs font-semibold backdrop-blur-md transition-all"
         :class="onvifToast.type === 'error'
           ? 'bg-red-950/90 border-red-500/40 text-red-200'
           : 'bg-zinc-900/95 border-teal-500/40 text-teal-200'"
@@ -905,10 +1021,11 @@ import * as mediasoupClient from 'mediasoup-client'
 import { useAuthStore } from '../stores/auth.store'
 import { http } from '../api/http'
 import RtspGeminiChatOverlay from './RtspGeminiChatOverlay.vue'
+import PtzControlPanel from './PtzControlPanel.vue'
 
 const cameras = ref([])
 const rtspCameras = ref([])
-const videoZoom = ref({}) // track zoom state per camera
+const videoZoom = ref({}) // track framing state (object-contain vs object-cover) per camera
 const visibleRtspUrls = ref({})
 
 // Controles de pantalla completa, PiP, volumen, cajas IA y distribución del muro
@@ -918,8 +1035,145 @@ const showAiBoxes = ref(localStorage.getItem('nvr_show_ai_boxes') !== 'false')
 const gridMode = ref(localStorage.getItem('nvr_grid_mode') || 'auto')
 const isWallFullscreen = ref(false)
 const fullscreenCamId = ref(null)
+const pseudoFullscreenCamId = ref(null)
 const pipCameraId = ref(null)
-const isPipSupported = typeof document !== 'undefined' && Boolean(document.pictureInPictureEnabled)
+const isPipSupported = computed(() => {
+  if (typeof document === 'undefined' || typeof HTMLVideoElement === 'undefined') return false
+  const hasStandardPiP = Boolean(
+    document.pictureInPictureEnabled &&
+      typeof HTMLVideoElement.prototype.requestPictureInPicture === 'function',
+  )
+  const hasWebkitPiP = typeof HTMLVideoElement.prototype.webkitSetPresentationMode === 'function'
+  return hasStandardPiP || hasWebkitPiP
+})
+
+// Detección reactiva de viewport móvil y puntero táctil + HUD tap-to-toggle
+const isMobileViewport = ref(typeof window !== 'undefined' ? window.innerWidth < 768 : false)
+const isCoarsePointer = ref(
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(hover: none), (pointer: coarse)').matches
+    : false,
+)
+const visibleHudCamId = ref(null)
+const openMenuCamId = ref(null)
+let hudHideTimer = null
+let coarsePointerMediaQuery = null
+const HUD_AUTO_HIDE_MS = 4000
+
+const hudButtonSizeClass = computed(() => (isCoarsePointer.value ? 'w-11 h-11' : 'w-9 h-9'))
+
+const effectiveFullscreenCamId = computed(() => fullscreenCamId.value || pseudoFullscreenCamId.value)
+
+function isTileFullscreen(camId) {
+  return effectiveFullscreenCamId.value !== null && String(effectiveFullscreenCamId.value) === String(camId)
+}
+
+function clearHudTimer() {
+  if (hudHideTimer) {
+    clearTimeout(hudHideTimer)
+    hudHideTimer = null
+  }
+}
+
+function scheduleHudAutoHide(camId) {
+  clearHudTimer()
+  if (!isCoarsePointer.value) return
+  if (String(openMenuCamId.value) === String(camId) || isPtzOpen(camId)) return
+  hudHideTimer = setTimeout(() => {
+    if (
+      String(visibleHudCamId.value) === String(camId) &&
+      String(openMenuCamId.value) !== String(camId) &&
+      !isPtzOpen(camId)
+    ) {
+      visibleHudCamId.value = null
+    }
+    hudHideTimer = null
+  }, HUD_AUTO_HIDE_MS)
+}
+
+function showHudForCamera(camId) {
+  visibleHudCamId.value = String(camId)
+  scheduleHudAutoHide(camId)
+}
+
+function touchHudActivity(camId) {
+  if (!isCoarsePointer.value) return
+  if (String(visibleHudCamId.value) !== String(camId)) {
+    visibleHudCamId.value = String(camId)
+  }
+  scheduleHudAutoHide(camId)
+}
+
+function isHudVisible(camId) {
+  const key = String(camId)
+  return (
+    String(visibleHudCamId.value) === key ||
+    String(openMenuCamId.value) === key ||
+    isPtzOpen(camId)
+  )
+}
+
+function hudVisibilityClass(camId) {
+  if (isHudVisible(camId)) {
+    return 'opacity-100 pointer-events-auto'
+  }
+  if (isCoarsePointer.value) {
+    return 'opacity-0 pointer-events-none'
+  }
+  return 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto'
+}
+
+function handleTileTap(camId) {
+  const key = String(camId)
+  if (openMenuCamId.value !== null) {
+    openMenuCamId.value = null
+    if (isCoarsePointer.value) {
+      scheduleHudAutoHide(key)
+    }
+    return
+  }
+
+  if (!isCoarsePointer.value) return
+
+  if (String(visibleHudCamId.value) === key && !isPtzOpen(camId)) {
+    clearHudTimer()
+    visibleHudCamId.value = null
+  } else {
+    showHudForCamera(key)
+  }
+}
+
+function toggleOverflowMenu(camId) {
+  const key = String(camId)
+  if (String(openMenuCamId.value) === key) {
+    openMenuCamId.value = null
+    scheduleHudAutoHide(key)
+  } else {
+    openMenuCamId.value = key
+    visibleHudCamId.value = key
+    clearHudTimer()
+  }
+}
+
+function handleMenuAction(camId, actionFn) {
+  openMenuCamId.value = null
+  actionFn()
+  scheduleHudAutoHide(camId)
+}
+
+function handleVideoDblClick(camId) {
+  if (isCoarsePointer.value) return
+  toggleZoom(camId)
+}
+
+function updateViewportAndPointer() {
+  if (typeof window === 'undefined') return
+  isMobileViewport.value = window.innerWidth < 768
+  if (coarsePointerMediaQuery) {
+    isCoarsePointer.value = coarsePointerMediaQuery.matches
+  }
+}
+
 const cameraVolume = ref({}) // cameraId -> 0..1
 const cameraMuted = ref({}) // cameraId -> boolean
 const liveAiBoxes = {} // cameraId -> Array<{ label, category, confidence, bbox }>
@@ -1044,11 +1298,34 @@ const gridOptions = [
   { value: '3', label: '3×3', title: '3 columnas' },
 ]
 
-const isSingleCameraView = computed(() => {
+const isBaseSingleCameraView = computed(() => {
   return (gridMode.value === '1' && cameras.value.length >= 1) || (gridMode.value === 'auto' && cameras.value.length === 1)
 })
 
+const activePtzCamId = ref(null)
+
+const activePtzCam = computed(() => {
+  if (activePtzCamId.value === null) return null
+  return cameras.value.find((c) => String(c.id) === String(activePtzCamId.value)) || null
+})
+
+function isPtzOpen(camId) {
+  return activePtzCamId.value !== null && String(activePtzCamId.value) === String(camId)
+}
+
+const isPtzFocusMode = computed(() => {
+  if (!activePtzCam.value) return false
+  if (isMobileViewport.value) return false
+  if (effectiveFullscreenCamId.value) return false
+  return !isBaseSingleCameraView.value && cameras.value.length > 1
+})
+
+const isSingleCameraView = computed(() => {
+  return isBaseSingleCameraView.value || isPtzFocusMode.value
+})
+
 const gridColsClass = computed(() => {
+  if (isPtzFocusMode.value) return 'grid-cols-1'
   if (gridMode.value === '1') return 'grid-cols-1'
   if (gridMode.value === '2') return 'grid-cols-1 md:grid-cols-2'
   if (gridMode.value === '3') return 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3'
@@ -1065,6 +1342,9 @@ function toggleSidebar() {
 }
 
 function setGridMode(mode) {
+  if (isPtzFocusMode.value) {
+    closePtzPanel()
+  }
   gridMode.value = mode
   localStorage.setItem('nvr_grid_mode', mode)
   renderAllOverlays()
@@ -1132,15 +1412,27 @@ function setCameraVolume(camId, rawVal) {
 }
 
 async function togglePictureInPicture(camId) {
-  if (!isPipSupported) return
+  if (!isPipSupported.value) return
   const videoEl = document.getElementById('video-' + camId)
-  if (!videoEl || typeof videoEl.requestPictureInPicture !== 'function') return
+  if (!videoEl) return
 
   try {
-    if (document.pictureInPictureElement === videoEl) {
-      await document.exitPictureInPicture()
-    } else {
-      await videoEl.requestPictureInPicture()
+    if (typeof videoEl.requestPictureInPicture === 'function' && document.pictureInPictureEnabled) {
+      if (document.pictureInPictureElement === videoEl) {
+        await document.exitPictureInPicture()
+      } else {
+        await videoEl.requestPictureInPicture()
+      }
+      return
+    }
+    if (typeof videoEl.webkitSetPresentationMode === 'function') {
+      const nextMode = videoEl.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture'
+      videoEl.webkitSetPresentationMode(nextMode)
+      if (nextMode === 'picture-in-picture') {
+        handleEnterPiP(camId)
+      } else {
+        handleLeavePiP(camId)
+      }
     }
   } catch (err) {
     console.warn('No se pudo alternar Picture-in-Picture:', err)
@@ -1209,10 +1501,36 @@ const handleCameraRegistered = () => {
   }
 }
 
+const handleWindowResize = () => {
+  updateViewportAndPointer()
+  renderAllOverlays()
+}
+
+const handleGlobalKeydown = (event) => {
+  if (event.key !== 'Escape') return
+  if (openMenuCamId.value !== null) {
+    openMenuCamId.value = null
+    return
+  }
+  if (pseudoFullscreenCamId.value !== null) {
+    exitPseudoFullscreen()
+    return
+  }
+  if (activePtzCamId.value !== null) {
+    closePtzPanel()
+  }
+}
+
 onMounted(async () => {
   window.addEventListener('rtsp-camera-registered', handleCameraRegistered)
-  window.addEventListener('resize', renderAllOverlays)
+  window.addEventListener('resize', handleWindowResize)
+  window.addEventListener('keydown', handleGlobalKeydown)
   document.addEventListener('fullscreenchange', handleFullscreenChange)
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    coarsePointerMediaQuery = window.matchMedia('(hover: none), (pointer: coarse)')
+    coarsePointerMediaQuery.addEventListener?.('change', updateViewportAndPointer)
+    updateViewportAndPointer()
+  }
   const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3000'
   socket = io(backendUrl, {
     auth: (cb) => {
@@ -1266,6 +1584,10 @@ onMounted(async () => {
       document.exitPictureInPicture().catch(() => {});
     }
     pipCameraId.value = null;
+    closePtzPanel();
+    exitPseudoFullscreen();
+    openMenuCamId.value = null;
+    visibleHudCamId.value = null;
     cameras.value = [];
     if (recvTransport) {
       recvTransport.close();
@@ -1291,6 +1613,19 @@ onMounted(async () => {
     exitPiPForCamera(cameraId);
     clearCameraOverlay(cameraId);
     clearGeminiChatState(cameraId);
+    if (isPtzOpen(cameraId)) {
+      closePtzPanel();
+    }
+    if (String(pseudoFullscreenCamId.value) === String(cameraId)) {
+      exitPseudoFullscreen();
+    }
+    if (String(openMenuCamId.value) === String(cameraId)) {
+      openMenuCamId.value = null;
+    }
+    if (String(visibleHudCamId.value) === String(cameraId)) {
+      clearHudTimer();
+      visibleHudCamId.value = null;
+    }
     activeCameraIds.value.delete(cameraId);
     const streamObj = cameras.value.find(c => c.id === cameraId);
     if (streamObj) {
@@ -1399,8 +1734,12 @@ onMounted(async () => {
 
 onUnmounted(() => {
   window.removeEventListener('rtsp-camera-registered', handleCameraRegistered)
-  window.removeEventListener('resize', renderAllOverlays)
+  window.removeEventListener('resize', handleWindowResize)
+  window.removeEventListener('keydown', handleGlobalKeydown)
   document.removeEventListener('fullscreenchange', handleFullscreenChange)
+  coarsePointerMediaQuery?.removeEventListener?.('change', updateViewportAndPointer)
+  clearHudTimer()
+  exitPseudoFullscreen()
   if (document.pictureInPictureElement) {
     document.exitPictureInPicture().catch(() => {})
   }
@@ -1570,6 +1909,12 @@ function hideLocalCamera(cameraId) {
   // Solo limpiar la vista local, no apagar el stream global
   exitPiPForCamera(cameraId);
   clearGeminiChatState(cameraId);
+  if (isPtzOpen(cameraId)) {
+    closePtzPanel();
+  }
+  if (String(pseudoFullscreenCamId.value) === String(cameraId)) {
+    exitPseudoFullscreen();
+  }
   activeCameraIds.value.delete(cameraId);
   const streamObj = cameras.value.find(c => c.id === cameraId);
   if (streamObj) {
@@ -1611,25 +1956,59 @@ async function toggleGrabacion(camera) {
   }
 }
 
-function toggleFullscreen(elementId) {
-  const el = document.getElementById(elementId);
-  if (!el) return;
-  const currentFs = document.fullscreenElement || document.webkitFullscreenElement;
+function enterPseudoFullscreen(camId) {
+  pseudoFullscreenCamId.value = String(camId)
+  if (typeof document !== 'undefined') {
+    document.body.style.overflow = 'hidden'
+  }
+  setTimeout(() => renderAllOverlays(), 120)
+}
+
+function exitPseudoFullscreen() {
+  if (pseudoFullscreenCamId.value === null) return
+  pseudoFullscreenCamId.value = null
+  if (typeof document !== 'undefined') {
+    document.body.style.overflow = ''
+  }
+  setTimeout(() => renderAllOverlays(), 120)
+}
+
+async function toggleFullscreen(camId) {
+  const key = String(camId)
+  const el = document.getElementById('cam-tile-' + key)
+  if (!el) return
+
+  if (String(pseudoFullscreenCamId.value) === key) {
+    exitPseudoFullscreen()
+    return
+  }
+
+  const currentFs = document.fullscreenElement || document.webkitFullscreenElement
   if (currentFs === el) {
     if (document.exitFullscreen) {
-      document.exitFullscreen();
-    } else if (document.webkitExitFullscreen) { /* Safari */
-      document.webkitExitFullscreen();
+      document.exitFullscreen().catch(() => {})
+    } else if (document.webkitExitFullscreen) {
+      document.webkitExitFullscreen()
     }
-  } else {
-    if (el.requestFullscreen) {
-      el.requestFullscreen();
-    } else if (el.webkitRequestFullscreen) { /* Safari */
-      el.webkitRequestFullscreen();
-    } else if (el.msRequestFullscreen) { /* IE11 */
-      el.msRequestFullscreen();
+    return
+  }
+
+  // En iOS Safari u otros navegadores donde requestFullscreen no existe o falla en <div>, usar Pseudo-Fullscreen CSS
+  const requestFn = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen
+  if (typeof requestFn === 'function') {
+    try {
+      const result = requestFn.call(el)
+      if (result && typeof result.then === 'function') {
+        await result
+      }
+      return
+    } catch {
+      enterPseudoFullscreen(key)
+      return
     }
   }
+
+  enterPseudoFullscreen(key)
 }
 
 const cameraToDelete = ref(null)
@@ -1667,9 +2046,7 @@ async function confirmDeleteCamera() {
 }
 
 // ==================== CONTROLES ONVIF (FASE 2 Y FASE 3) ====================
-const ptzOpen = ref({})
 const ptzPresets = ref({})
-const newPresetNames = ref({})
 const ptzMovingIds = new Set()
 
 const onvifBusy = ref({})
@@ -1797,6 +2174,10 @@ function toggleGeminiChat(camId) {
   const next = !geminiChatOpen.value[key]
   geminiChatOpen.value[key] = next
   if (next) {
+    // Evitar colisión en viewports estrechos o móviles con PTZ abierto
+    if (isMobileViewport.value && isPtzOpen(key)) {
+      closePtzPanel()
+    }
     geminiUnreadByCam.value[key] = 0
     const today = formatLocalDateYmd()
     const needsLoad = !geminiLoadedByCam.value[key] || geminiFeedDateByCam[key] !== today
@@ -1848,12 +2229,48 @@ function clearGeminiChatState(camId) {
   delete geminiFeedDateByCam[key]
 }
 
+function closePtzPanel() {
+  const prevId = activePtzCamId.value
+  if (prevId === null) return
+  ptzStop(prevId)
+  activePtzCamId.value = null
+  nextTick(() => {
+    renderAllOverlays()
+    setTimeout(() => renderAllOverlays(), 150)
+  })
+}
+
 function togglePtzPanel(camId) {
-  const next = !ptzOpen.value[camId]
-  ptzOpen.value[camId] = next
-  if (next && !ptzPresets.value[camId]) {
-    loadPresets(camId)
+  const key = String(camId)
+  if (isPtzOpen(key)) {
+    closePtzPanel()
+    return
   }
+
+  if (activePtzCamId.value !== null) {
+    ptzStop(activePtzCamId.value)
+  }
+
+  openMenuCamId.value = null
+
+  // Exclusión mutua con Chat Gemini en móvil o pantallas estrechas
+  if (isMobileViewport.value || (!isBaseSingleCameraView.value && !effectiveFullscreenCamId.value)) {
+    geminiChatOpen.value[key] = false
+  }
+
+  activePtzCamId.value = key
+  if (!ptzPresets.value[key]) {
+    loadPresets(key)
+  }
+
+  nextTick(() => {
+    renderAllOverlays()
+    setTimeout(() => renderAllOverlays(), 150)
+    if (isMobileViewport.value) {
+      const tileEl = document.getElementById('cam-tile-' + key)
+      tileEl?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+    }
+  })
 }
 
 function ptzMove(camId, x, y, zoom) {
@@ -1899,12 +2316,11 @@ async function ptzGotoPreset(camId, token) {
   }
 }
 
-async function ptzCreatePreset(camId) {
-  const name = (newPresetNames.value[camId] || '').trim()
+async function ptzCreatePreset(camId, presetName) {
+  const name = String(presetName || '').trim()
   if (!name) return
   try {
     await http.post(`/onvif/cameras/${camId}/ptz/presets`, { presetName: name })
-    newPresetNames.value[camId] = ''
     await loadPresets(camId)
     showOnvifToast(`Preset "${name}" guardado`)
   } catch (err) {

@@ -2,7 +2,7 @@
   <div
     @click.stop
     @dblclick.stop
-    class="absolute top-3 left-3 bottom-14 z-30 w-[calc(100%-1.5rem)] sm:w-72 md:w-80 max-w-[88%] bg-zinc-950/75 backdrop-blur-md border border-white/15 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+    class="absolute top-3 left-3 bottom-16 z-30 w-[calc(100%-1.5rem)] sm:w-72 md:w-80 max-w-[88%] bg-zinc-950/75 backdrop-blur-md border border-white/15 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
   >
     <!-- Cabecera compacta -->
     <div class="px-3 py-2.5 border-b border-white/10 bg-zinc-900/70 shrink-0 flex flex-col gap-2">
