@@ -473,7 +473,7 @@
                     ? 'bg-purple-500/85 border-purple-300 text-white shadow-lg shadow-purple-500/30'
                     : 'bg-white/10 hover:bg-white/20 text-white border-white/10',
                 ]"
-                :title="isPtzOpen(cam.id) ? 'Cerrar controles PTZ' : 'Abrir controles PTZ (Joystick y Presets)'"
+                :title="isPtzOpen(cam.id) ? 'Cerrar controles PTZ' : 'Abrir controles PTZ y Presets'"
                 aria-label="Controles PTZ"
               >
                 <svg class="w-5 h-5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -646,7 +646,7 @@
             @open-config="openGeminiConfigForCamera(cam.id)"
           />
 
-          <!-- Control PTZ adaptativo (HUD Joystick 360° en escritorio / Bottom Sheet en móvil) -->
+          <!-- Control PTZ adaptativo (HUD D-Pad SVG en escritorio / Bottom Sheet en móvil) -->
           <PtzControlPanel
             v-if="cam.type === 'rtsp' && isPtzOpen(cam.id)"
             :camera-id="cam.id"

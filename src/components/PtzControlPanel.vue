@@ -79,27 +79,133 @@
         </button>
       </div>
 
-      <!-- Pestaña 1: Joystick 360° + Zoom + Home + Velocidad -->
+      <!-- Pestaña 1: D-Pad Vectorial (SVG) + Zoom + Selector de Velocidad -->
       <div v-if="activeTab === 'control'" class="flex flex-col gap-3">
         <div class="flex items-center justify-around gap-3">
-          <PtzJoystick
-            :size="mode === 'sheet' ? 148 : 132"
-            :max-speed="speedValue"
-            @move="handleJoystickMove"
-            @stop="handleStop"
-          />
-
-          <div class="flex flex-col gap-2 flex-1 max-w-[124px]">
-            <!-- Zoom + -->
+          <!-- D-Pad Vectorial (SVG) 3x3 con Home en el centro -->
+          <div class="grid grid-cols-3 gap-1.5 shrink-0">
+            <div></div>
             <button
               type="button"
-              @pointerdown.prevent="startZoom(1, $event)"
-              @pointerup="stopZoom"
-              @pointercancel="stopZoom"
-              @lostpointercapture="stopZoom"
+              @pointerdown.prevent="startHold('up', { x: 0, y: 1, zoom: 0 }, $event)"
+              @pointerup="stopHold"
+              @pointercancel="stopHold"
+              @lostpointercapture="stopHold"
               @contextmenu.prevent
-              class="w-full rounded-xl bg-zinc-800/90 hover:bg-purple-600/80 active:bg-purple-600 text-zinc-100 border border-white/10 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer select-none touch-none"
-              :class="mode === 'sheet' ? 'min-h-[44px]' : 'min-h-[36px]'"
+              class="rounded-xl border flex items-center justify-center transition-all cursor-pointer select-none touch-none"
+              :class="[
+                dpadBtnSizeClass,
+                activeAction === 'up'
+                  ? 'bg-purple-600 border-purple-300 text-white scale-95 shadow-lg shadow-purple-500/30'
+                  : 'bg-zinc-800/90 hover:bg-purple-600/80 border-white/10 text-zinc-100',
+              ]"
+              title="Mover arriba"
+              aria-label="Mover arriba"
+            >
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 15l7-7 7 7" />
+              </svg>
+            </button>
+            <div></div>
+
+            <button
+              type="button"
+              @pointerdown.prevent="startHold('left', { x: -1, y: 0, zoom: 0 }, $event)"
+              @pointerup="stopHold"
+              @pointercancel="stopHold"
+              @lostpointercapture="stopHold"
+              @contextmenu.prevent
+              class="rounded-xl border flex items-center justify-center transition-all cursor-pointer select-none touch-none"
+              :class="[
+                dpadBtnSizeClass,
+                activeAction === 'left'
+                  ? 'bg-purple-600 border-purple-300 text-white scale-95 shadow-lg shadow-purple-500/30'
+                  : 'bg-zinc-800/90 hover:bg-purple-600/80 border-white/10 text-zinc-100',
+              ]"
+              title="Mover izquierda"
+              aria-label="Mover izquierda"
+            >
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7" />
+              </svg>
+            </button>
+
+            <button
+              type="button"
+              @click="$emit('home')"
+              class="rounded-xl bg-zinc-900 hover:bg-teal-600/85 active:bg-teal-600 text-teal-300 hover:text-white border border-teal-500/25 flex items-center justify-center transition-colors cursor-pointer"
+              :class="dpadBtnSizeClass"
+              title="Ir a posición inicial (Home)"
+              aria-label="Ir a posición inicial Home"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+              </svg>
+            </button>
+
+            <button
+              type="button"
+              @pointerdown.prevent="startHold('right', { x: 1, y: 0, zoom: 0 }, $event)"
+              @pointerup="stopHold"
+              @pointercancel="stopHold"
+              @lostpointercapture="stopHold"
+              @contextmenu.prevent
+              class="rounded-xl border flex items-center justify-center transition-all cursor-pointer select-none touch-none"
+              :class="[
+                dpadBtnSizeClass,
+                activeAction === 'right'
+                  ? 'bg-purple-600 border-purple-300 text-white scale-95 shadow-lg shadow-purple-500/30'
+                  : 'bg-zinc-800/90 hover:bg-purple-600/80 border-white/10 text-zinc-100',
+              ]"
+              title="Mover derecha"
+              aria-label="Mover derecha"
+            >
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7" />
+              </svg>
+            </button>
+
+            <div></div>
+            <button
+              type="button"
+              @pointerdown.prevent="startHold('down', { x: 0, y: -1, zoom: 0 }, $event)"
+              @pointerup="stopHold"
+              @pointercancel="stopHold"
+              @lostpointercapture="stopHold"
+              @contextmenu.prevent
+              class="rounded-xl border flex items-center justify-center transition-all cursor-pointer select-none touch-none"
+              :class="[
+                dpadBtnSizeClass,
+                activeAction === 'down'
+                  ? 'bg-purple-600 border-purple-300 text-white scale-95 shadow-lg shadow-purple-500/30'
+                  : 'bg-zinc-800/90 hover:bg-purple-600/80 border-white/10 text-zinc-100',
+              ]"
+              title="Mover abajo"
+              aria-label="Mover abajo"
+            >
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+            <div></div>
+          </div>
+
+          <!-- Columna de Zoom óptico -->
+          <div class="flex flex-col gap-2 flex-1 max-w-[116px]">
+            <button
+              type="button"
+              @pointerdown.prevent="startHold('zoomIn', { x: 0, y: 0, zoom: 1 }, $event)"
+              @pointerup="stopHold"
+              @pointercancel="stopHold"
+              @lostpointercapture="stopHold"
+              @contextmenu.prevent
+              class="w-full rounded-xl border font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer select-none touch-none"
+              :class="[
+                mode === 'sheet' ? 'min-h-[48px]' : 'min-h-[40px]',
+                activeAction === 'zoomIn'
+                  ? 'bg-purple-600 border-purple-300 text-white scale-95'
+                  : 'bg-zinc-800/90 hover:bg-purple-600/80 border-white/10 text-zinc-100',
+              ]"
               title="Acercar (Zoom óptico +)"
             >
               <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -108,36 +214,26 @@
               <span>Zoom +</span>
             </button>
 
-            <!-- Zoom - -->
             <button
               type="button"
-              @pointerdown.prevent="startZoom(-1, $event)"
-              @pointerup="stopZoom"
-              @pointercancel="stopZoom"
-              @lostpointercapture="stopZoom"
+              @pointerdown.prevent="startHold('zoomOut', { x: 0, y: 0, zoom: -1 }, $event)"
+              @pointerup="stopHold"
+              @pointercancel="stopHold"
+              @lostpointercapture="stopHold"
               @contextmenu.prevent
-              class="w-full rounded-xl bg-zinc-800/90 hover:bg-purple-600/80 active:bg-purple-600 text-zinc-100 border border-white/10 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer select-none touch-none"
-              :class="mode === 'sheet' ? 'min-h-[44px]' : 'min-h-[36px]'"
+              class="w-full rounded-xl border font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer select-none touch-none"
+              :class="[
+                mode === 'sheet' ? 'min-h-[48px]' : 'min-h-[40px]',
+                activeAction === 'zoomOut'
+                  ? 'bg-purple-600 border-purple-300 text-white scale-95'
+                  : 'bg-zinc-800/90 hover:bg-purple-600/80 border-white/10 text-zinc-100',
+              ]"
               title="Alejar (Zoom óptico -)"
             >
               <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM13 10H7" />
               </svg>
               <span>Zoom -</span>
-            </button>
-
-            <!-- Posición Home -->
-            <button
-              type="button"
-              @click="$emit('home')"
-              class="w-full rounded-xl bg-zinc-900 hover:bg-teal-600/85 active:bg-teal-600 text-teal-300 hover:text-white border border-teal-500/25 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-              :class="mode === 'sheet' ? 'min-h-[44px]' : 'min-h-[36px]'"
-              title="Ir a posición inicial (Home)"
-            >
-              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
-              </svg>
-              <span>Home</span>
             </button>
           </div>
         </div>
@@ -239,8 +335,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onUnmounted } from 'vue'
-import PtzJoystick from './PtzJoystick.vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 
 const props = defineProps({
   cameraId: { type: [String, Number], required: true },
@@ -264,6 +359,7 @@ const emit = defineEmits([
 const activeTab = ref('control')
 const draftPresetName = ref('')
 const speedKey = ref('normal')
+const activeAction = ref(null)
 
 const speedOptions = [
   { key: 'slow', label: 'Fino', value: 0.35 },
@@ -275,6 +371,8 @@ const speedValue = computed(() => {
   return speedOptions.find((o) => o.key === speedKey.value)?.value ?? 0.65
 })
 
+const dpadBtnSizeClass = computed(() => (props.mode === 'sheet' ? 'w-12 h-12' : 'w-10 h-10'))
+
 const containerClass = computed(() => {
   if (props.mode === 'sheet') {
     return 'fixed inset-x-0 bottom-0 z-[70] bg-zinc-950/95 backdrop-blur-xl border-t border-white/15 rounded-t-3xl px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-[0_-10px_40px_rgba(0,0,0,0.8)] max-h-[55dvh] overflow-y-auto flex flex-col gap-3'
@@ -282,57 +380,67 @@ const containerClass = computed(() => {
   return 'absolute bottom-16 right-3 sm:right-4 z-30 w-72 max-w-[calc(100%-1.5rem)] max-h-[calc(100%-5.25rem)] overflow-y-auto custom-scrollbar bg-zinc-950/75 hover:bg-zinc-950/90 backdrop-blur-md border border-white/15 rounded-2xl p-3 shadow-2xl flex flex-col gap-2.5 transition-colors'
 })
 
-let zoomKeepAlive = null
-let zoomActive = false
-let zoomPointerEl = null
-let zoomPointerId = null
+// Keep-alive alineado con PTZ_WATCHDOG_MS = 2500 en onvif.service.ts
+const KEEPALIVE_MS = 1200
+let holdKeepAlive = null
+let holdPointerEl = null
+let holdPointerId = null
 
-function handleJoystickMove({ x, y }) {
-  emit('move', { x, y, zoom: 0 })
+function round2(v) {
+  return Math.round(v * 100) / 100
 }
 
-function handleStop() {
-  emit('stop')
-}
+function startHold(action, unitVector, event) {
+  if (event.button !== 0 && event.pointerType === 'mouse') return
+  stopHold()
 
-function startZoom(direction, event) {
-  stopZoom()
-  const speed = Math.round(direction * speedValue.value * 100) / 100
-  zoomActive = true
-  zoomPointerEl = event.currentTarget
-  zoomPointerId = event.pointerId
+  const speed = speedValue.value
+  const scaled = {
+    x: round2((unitVector.x || 0) * speed),
+    y: round2((unitVector.y || 0) * speed),
+    zoom: round2((unitVector.zoom || 0) * speed),
+  }
+
+  activeAction.value = action
+  holdPointerEl = event.currentTarget
+  holdPointerId = event.pointerId
   try {
-    zoomPointerEl?.setPointerCapture?.(zoomPointerId)
+    holdPointerEl?.setPointerCapture?.(holdPointerId)
   } catch {
     // ignore
   }
-  emit('move', { x: 0, y: 0, zoom: speed })
-  zoomKeepAlive = setInterval(() => {
-    if (!zoomActive) return
-    emit('move', { x: 0, y: 0, zoom: speed })
-  }, 1200)
+
+  emit('move', scaled)
+  holdKeepAlive = setInterval(() => {
+    if (!activeAction.value) return
+    emit('move', scaled)
+  }, KEEPALIVE_MS)
 }
 
-function stopZoom() {
-  if (zoomKeepAlive) {
-    clearInterval(zoomKeepAlive)
-    zoomKeepAlive = null
+function stopHold() {
+  if (holdKeepAlive) {
+    clearInterval(holdKeepAlive)
+    holdKeepAlive = null
   }
-  if (zoomPointerEl && zoomPointerId !== null) {
+  if (holdPointerEl && holdPointerId !== null) {
     try {
-      if (zoomPointerEl.hasPointerCapture?.(zoomPointerId)) {
-        zoomPointerEl.releasePointerCapture(zoomPointerId)
+      if (holdPointerEl.hasPointerCapture?.(holdPointerId)) {
+        holdPointerEl.releasePointerCapture(holdPointerId)
       }
     } catch {
       // ignore
     }
   }
-  zoomPointerEl = null
-  zoomPointerId = null
-  if (zoomActive) {
-    zoomActive = false
+  holdPointerEl = null
+  holdPointerId = null
+  if (activeAction.value !== null) {
+    activeAction.value = null
     emit('stop')
   }
+}
+
+function onVisibilityChange() {
+  if (document.hidden) stopHold()
 }
 
 function submitPreset() {
@@ -342,7 +450,14 @@ function submitPreset() {
   draftPresetName.value = ''
 }
 
+onMounted(() => {
+  window.addEventListener('blur', stopHold)
+  document.addEventListener('visibilitychange', onVisibilityChange)
+})
+
 onUnmounted(() => {
-  stopZoom()
+  window.removeEventListener('blur', stopHold)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  stopHold()
 })
 </script>
