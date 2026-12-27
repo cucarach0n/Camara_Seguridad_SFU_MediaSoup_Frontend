@@ -854,12 +854,13 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { http } from '../api/http'
 import { useAuthStore } from '../stores/auth.store'
 import GeminiChatDrawer from '../components/GeminiChatDrawer.vue'
 import { renderSafeMarkdown } from '../utils/safeMarkdown'
 
+const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 
@@ -1357,6 +1358,12 @@ watch(activeItem, () => {
 onMounted(() => {
   window.addEventListener('keydown', handleKeydown)
   window.addEventListener('resize', drawLightboxBoxes)
+  // Soportar drill-down desde /metricas (fechas, cámara, categoría o etiqueta)
+  if (typeof route.query.desde === 'string') filters.value.desde = route.query.desde
+  if (typeof route.query.hasta === 'string') filters.value.hasta = route.query.hasta
+  if (typeof route.query.transmisionId === 'string') filters.value.transmisionId = route.query.transmisionId
+  if (typeof route.query.categoria === 'string') filters.value.categoria = route.query.categoria
+  if (typeof route.query.q === 'string') filters.value.q = route.query.q
   fetchGallery()
   fetchGeminiUsage()
 })

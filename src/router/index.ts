@@ -6,6 +6,7 @@ const routes = [
   { path: '/', component: () => import('../views/DashboardView.vue'), meta: { requiresAuth: true } },
   { path: '/grabaciones', component: () => import('../views/GrabacionesView.vue'), meta: { requiresAuth: true } },
   { path: '/galeria', component: () => import('../views/GaleriaView.vue'), meta: { requiresAuth: true } },
+  { path: '/metricas', component: () => import('../views/MetricasView.vue'), meta: { requiresAuth: true } },
   { path: '/admin', component: () => import('../views/AdminView.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
 ];
 
