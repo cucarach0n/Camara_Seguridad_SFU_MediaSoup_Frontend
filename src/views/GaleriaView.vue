@@ -78,137 +78,183 @@
       </div>
     </div>
 
-    <!-- Barra de Filtros -->
-    <div class="bg-zinc-900/50 backdrop-blur-xl border border-white/5 rounded-2xl p-4 flex flex-col gap-3 shadow-xl">
-      <div class="flex flex-wrap items-center gap-3">
-        <!-- Categorías -->
-        <div class="flex items-center gap-1.5 flex-wrap">
-          <button
-            v-for="cat in categoryFilters"
-            :key="cat.value"
-            type="button"
-            @click="setCategory(cat.value)"
-            class="px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer flex items-center gap-1.5"
-            :class="filters.categoria === cat.value
-              ? cat.activeClass
-              : 'bg-zinc-950/70 text-zinc-400 border-white/5 hover:text-zinc-200'"
-          >
-            <span v-if="cat.dotClass" class="w-1.5 h-1.5 rounded-full" :class="cat.dotClass"></span>
-            <span>{{ cat.label }}</span>
-          </button>
-        </div>
-
-        <div class="h-5 w-px bg-white/10 hidden md:block"></div>
-
-        <!-- Selector de Cámara -->
-        <select
-          v-model="filters.transmisionId"
-          @change="resetAndFetch"
-          class="bg-zinc-950/80 border border-white/10 rounded-xl px-3 py-1.5 text-xs font-medium text-zinc-200 focus:outline-none focus:border-teal-500/50"
-        >
-          <option value="">Todas las cámaras</option>
-          <option v-for="cam in cameras" :key="cam.id" :value="String(cam.id)">
-            {{ cam.nombre }}{{ cam.eliminada ? ' (Eliminada)' : '' }}
-          </option>
-        </select>
-
-        <!-- Selector de Usuario (solo ADMIN) -->
-        <select
-          v-if="authStore.isAdmin() && users.length > 0"
-          v-model="filters.userId"
-          @change="resetAndFetch"
-          class="bg-zinc-950/80 border border-white/10 rounded-xl px-3 py-1.5 text-xs font-medium text-zinc-200 focus:outline-none focus:border-teal-500/50"
-        >
-          <option value="">Todos los usuarios</option>
-          <option v-for="u in users" :key="u.id" :value="String(u.id)">
-            {{ u.username }} (ID {{ u.id }})
-          </option>
-        </select>
-
-        <!-- Rango de Fechas -->
-        <div class="flex items-center gap-2 flex-wrap ml-auto">
-          <div class="flex items-center gap-1.5">
-            <span class="text-[11px] text-zinc-500 font-semibold">Desde:</span>
-            <input
-              type="date"
-              v-model="filters.desde"
-              @change="resetAndFetch"
-              class="bg-zinc-950/80 border border-white/10 rounded-xl px-2.5 py-1.5 text-xs font-mono text-zinc-200 focus:outline-none focus:border-teal-500/50"
-            />
-          </div>
-          <div class="flex items-center gap-1.5">
-            <span class="text-[11px] text-zinc-500 font-semibold">Hasta:</span>
-            <input
-              type="date"
-              v-model="filters.hasta"
-              @change="resetAndFetch"
-              class="bg-zinc-950/80 border border-white/10 rounded-xl px-2.5 py-1.5 text-xs font-mono text-zinc-200 focus:outline-none focus:border-teal-500/50"
-            />
-          </div>
-          <button
-            type="button"
-            @click="applyQuickRange('today')"
-            class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 border border-white/5 cursor-pointer"
-          >
-            Hoy
-          </button>
-          <button
-            type="button"
-            @click="applyQuickRange('7d')"
-            class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 border border-white/5 cursor-pointer"
-          >
-            7 días
-          </button>
-          <button
-            type="button"
-            @click="applyQuickRange('all')"
-            class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 border border-white/5 cursor-pointer"
-          >
-            Todo
-          </button>
-        </div>
-      </div>
-
-      <!-- Fila 2: Búsqueda semántica Gemini, Riesgo y Falsas Alarmas -->
-      <div class="flex flex-wrap items-center gap-3 pt-2 border-t border-white/5">
-        <div class="relative flex-1 min-w-[220px]">
+    <!-- Barra de Filtros (Colapsable en móvil < md, siempre expandida en >= md) -->
+    <div class="bg-zinc-900/50 backdrop-blur-xl border border-white/5 rounded-2xl p-3 sm:p-4 flex flex-col gap-3 shadow-xl">
+      <!-- Fila compacta móvil (< md): búsqueda rápida + botón Filtros -->
+      <div class="flex md:hidden items-center gap-2">
+        <div class="relative flex-1 min-w-0">
           <input
             v-model="filters.q"
             @keyup.enter="resetAndFetch"
             type="text"
-            placeholder="Buscar en descripciones/etiquetas IA (ej. mochila, repartidor, puerta, noche)..."
-            class="w-full bg-zinc-950/80 border border-white/10 focus:border-indigo-400/50 rounded-xl pl-3 pr-20 py-1.5 text-xs text-zinc-200 placeholder-zinc-500 focus:outline-none"
+            placeholder="Buscar en IA (mochila, puerta...)"
+            class="w-full bg-zinc-950/80 border border-white/10 focus:border-indigo-400/50 rounded-xl pl-3 pr-16 py-2 text-sm text-zinc-200 placeholder-zinc-500 focus:outline-none"
           />
           <button
             type="button"
             @click="resetAndFetch"
-            class="absolute right-1.5 top-1/2 -translate-y-1/2 px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 cursor-pointer"
+            class="absolute right-1.5 top-1/2 -translate-y-1/2 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 cursor-pointer"
           >
             Buscar
           </button>
         </div>
 
-        <select
-          v-model="filters.riesgo"
-          @change="resetAndFetch"
-          class="bg-zinc-950/80 border border-white/10 rounded-xl px-3 py-1.5 text-xs font-medium text-zinc-200 focus:outline-none focus:border-indigo-400/50"
+        <button
+          type="button"
+          @click="mobileFiltersOpen = !mobileFiltersOpen"
+          class="h-10 px-3 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+          :class="mobileFiltersOpen || activeFiltersCount > 0
+            ? 'bg-teal-500/15 border-teal-500/40 text-teal-200'
+            : 'bg-zinc-950/80 border-white/10 text-zinc-300'"
         >
-          <option value="">Todos los riesgos IA</option>
-          <option value="critico">Riesgo Crítico</option>
-          <option value="alto">Riesgo Alto</option>
-          <option value="medio">Riesgo Medio</option>
-          <option value="bajo">Riesgo Bajo</option>
-        </select>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+          </svg>
+          <span>Filtros</span>
+          <span
+            v-if="activeFiltersCount > 0"
+            class="px-1.5 py-0.5 rounded-full bg-teal-500 text-zinc-950 text-[10px] font-mono font-black leading-none"
+          >
+            {{ activeFiltersCount }}
+          </span>
+        </button>
+      </div>
 
-        <label class="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer select-none px-2.5 py-1.5 rounded-xl bg-zinc-950/60 border border-white/5">
-          <input
-            v-model="filters.ocultarFalsas"
+      <!-- Contenedor de filtros detallados -->
+      <div
+        class="flex-col gap-3"
+        :class="mobileFiltersOpen ? 'flex pt-2 border-t border-white/5 md:pt-0 md:border-t-0' : 'hidden md:flex'"
+      >
+        <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
+          <!-- Categorías -->
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button
+              v-for="cat in categoryFilters"
+              :key="cat.value"
+              type="button"
+              @click="setCategory(cat.value)"
+              class="px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer flex items-center gap-1.5"
+              :class="filters.categoria === cat.value
+                ? cat.activeClass
+                : 'bg-zinc-950/70 text-zinc-400 border-white/5 hover:text-zinc-200'"
+            >
+              <span v-if="cat.dotClass" class="w-1.5 h-1.5 rounded-full" :class="cat.dotClass"></span>
+              <span>{{ cat.label }}</span>
+            </button>
+          </div>
+
+          <div class="h-5 w-px bg-white/10 hidden md:block"></div>
+
+          <!-- Selector de Cámara -->
+          <select
+            v-model="filters.transmisionId"
             @change="resetAndFetch"
-            type="checkbox"
-            class="w-3.5 h-3.5 accent-indigo-500 cursor-pointer"
-          />
-          <span>Ocultar falsas alarmas IA</span>
-        </label>
+            class="bg-zinc-950/80 border border-white/10 rounded-xl px-3 py-1.5 text-xs font-medium text-zinc-200 focus:outline-none focus:border-teal-500/50"
+          >
+            <option value="">Todas las cámaras</option>
+            <option v-for="cam in cameras" :key="cam.id" :value="String(cam.id)">
+              {{ cam.nombre }}{{ cam.eliminada ? ' (Eliminada)' : '' }}
+            </option>
+          </select>
+
+          <!-- Selector de Usuario (solo ADMIN) -->
+          <select
+            v-if="authStore.isAdmin() && users.length > 0"
+            v-model="filters.userId"
+            @change="resetAndFetch"
+            class="bg-zinc-950/80 border border-white/10 rounded-xl px-3 py-1.5 text-xs font-medium text-zinc-200 focus:outline-none focus:border-teal-500/50"
+          >
+            <option value="">Todos los usuarios</option>
+            <option v-for="u in users" :key="u.id" :value="String(u.id)">
+              {{ u.username }} (ID {{ u.id }})
+            </option>
+          </select>
+
+          <!-- Rango de Fechas -->
+          <div class="flex items-center gap-2 flex-wrap md:ml-auto">
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] text-zinc-500 font-semibold">Desde:</span>
+              <input
+                type="date"
+                v-model="filters.desde"
+                @change="resetAndFetch"
+                class="bg-zinc-950/80 border border-white/10 rounded-xl px-2.5 py-1.5 text-xs font-mono text-zinc-200 focus:outline-none focus:border-teal-500/50"
+              />
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] text-zinc-500 font-semibold">Hasta:</span>
+              <input
+                type="date"
+                v-model="filters.hasta"
+                @change="resetAndFetch"
+                class="bg-zinc-950/80 border border-white/10 rounded-xl px-2.5 py-1.5 text-xs font-mono text-zinc-200 focus:outline-none focus:border-teal-500/50"
+              />
+            </div>
+            <button
+              type="button"
+              @click="applyQuickRange('today')"
+              class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 border border-white/5 cursor-pointer"
+            >
+              Hoy
+            </button>
+            <button
+              type="button"
+              @click="applyQuickRange('7d')"
+              class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 border border-white/5 cursor-pointer"
+            >
+              7 días
+            </button>
+            <button
+              type="button"
+              @click="applyQuickRange('all')"
+              class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 border border-white/5 cursor-pointer"
+            >
+              Todo
+            </button>
+          </div>
+        </div>
+
+        <!-- Fila 2: Búsqueda semántica Gemini (escritorio), Riesgo y Falsas Alarmas -->
+        <div class="flex flex-wrap items-center gap-3 pt-2 border-t border-white/5">
+          <div class="hidden md:block relative flex-1 min-w-[220px]">
+            <input
+              v-model="filters.q"
+              @keyup.enter="resetAndFetch"
+              type="text"
+              placeholder="Buscar en descripciones/etiquetas IA (ej. mochila, repartidor, puerta, noche)..."
+              class="w-full bg-zinc-950/80 border border-white/10 focus:border-indigo-400/50 rounded-xl pl-3 pr-20 py-1.5 text-xs text-zinc-200 placeholder-zinc-500 focus:outline-none"
+            />
+            <button
+              type="button"
+              @click="resetAndFetch"
+              class="absolute right-1.5 top-1/2 -translate-y-1/2 px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 cursor-pointer"
+            >
+              Buscar
+            </button>
+          </div>
+
+          <select
+            v-model="filters.riesgo"
+            @change="resetAndFetch"
+            class="bg-zinc-950/80 border border-white/10 rounded-xl px-3 py-1.5 text-xs font-medium text-zinc-200 focus:outline-none focus:border-indigo-400/50"
+          >
+            <option value="">Todos los riesgos IA</option>
+            <option value="critico">Riesgo Crítico</option>
+            <option value="alto">Riesgo Alto</option>
+            <option value="medio">Riesgo Medio</option>
+            <option value="bajo">Riesgo Bajo</option>
+          </select>
+
+          <label class="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer select-none px-2.5 py-1.5 rounded-xl bg-zinc-950/60 border border-white/5">
+            <input
+              v-model="filters.ocultarFalsas"
+              @change="resetAndFetch"
+              type="checkbox"
+              class="w-3.5 h-3.5 accent-indigo-500 cursor-pointer"
+            />
+            <span>Ocultar falsas alarmas IA</span>
+          </label>
+        </div>
       </div>
     </div>
 
@@ -336,94 +382,263 @@
       </button>
     </div>
 
-    <!-- Visor Lightbox -->
+    <!-- Visor Lightbox Dual (Foto / Reproductor de Video Integrado) -->
     <Teleport to="body">
       <div
         v-if="activeItem"
-        class="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-6"
+        class="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-2 sm:p-6"
         @click.self="closeLightbox"
       >
-        <div class="bg-zinc-950 border border-white/10 rounded-2xl w-[95vw] max-w-7xl overflow-hidden shadow-2xl flex flex-col max-h-[94vh]">
+        <div class="bg-zinc-950 border border-white/10 rounded-2xl w-[96vw] max-w-7xl overflow-y-auto sm:overflow-hidden shadow-2xl flex flex-col max-h-[94dvh]">
           <!-- Barra superior Lightbox -->
-          <div class="px-4 py-3 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-2.5 min-w-0">
+          <div class="px-3 sm:px-4 py-2.5 sm:py-3 border-b border-white/10 flex flex-wrap items-center justify-between gap-2 sm:gap-3 shrink-0">
+            <div class="flex items-center gap-2 min-w-0">
               <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="getCategoryDotClass(activeItem.categoria)"></span>
-              <h3 class="text-sm sm:text-base font-bold text-white truncate">
+              <h3 class="text-xs sm:text-base font-bold text-white truncate">
                 {{ translateLabel(activeItem.clase) }} ({{ Math.round(activeItem.confianza * 100) }}%)
                 <span class="text-zinc-400 font-normal">· {{ activeItem.transmision_nombre || `Cámara #${activeItem.transmision_id || '?'}` }}</span>
               </h3>
               <span
                 v-if="activeItem.camara_eliminada"
-                class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0"
               >
                 Eliminada
               </span>
             </div>
 
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-1.5 sm:gap-2 ml-auto">
+              <!-- Conmutador Dual Foto | Video (cuando la captura tiene clip DVR asociado) -->
+              <div
+                v-if="activeItem.grabacion_id"
+                class="flex items-center gap-0.5 p-0.5 rounded-xl bg-zinc-900 border border-white/10"
+              >
+                <button
+                  type="button"
+                  @click="switchToImageMode"
+                  class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
+                  :class="lightboxMediaMode === 'image'
+                    ? 'bg-zinc-700 text-white shadow'
+                    : 'text-zinc-400 hover:text-white'"
+                >
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                  </svg>
+                  <span>Foto</span>
+                </button>
+                <button
+                  type="button"
+                  @click="switchToVideoMode"
+                  class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
+                  :class="lightboxMediaMode === 'video'
+                    ? 'bg-teal-500 text-zinc-950 shadow'
+                    : 'text-teal-300 hover:bg-teal-500/15'"
+                >
+                  <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
+                    <path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z" />
+                  </svg>
+                  <span>Video</span>
+                  <span class="hidden sm:inline font-mono text-[10px] opacity-85">({{ formatOffsetClock(activeItem.segundo_offset) }})</span>
+                </button>
+              </div>
+
               <button
-                v-if="activeItem.bboxes && activeItem.bboxes.length > 0"
+                v-if="lightboxMediaMode === 'image' && activeItem.bboxes && activeItem.bboxes.length > 0"
                 type="button"
                 @click="toggleLightboxBoxes"
-                class="px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer"
+                class="px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold border transition cursor-pointer"
                 :class="showLightboxBoxes
                   ? 'bg-teal-500/20 text-teal-300 border-teal-500/40'
                   : 'bg-zinc-900 text-zinc-400 border-white/10 hover:text-white'"
               >
-                {{ showLightboxBoxes ? 'Ocultar contornos' : 'Mostrar contornos' }}
+                <span class="hidden sm:inline">{{ showLightboxBoxes ? 'Ocultar contornos' : 'Mostrar contornos' }}</span>
+                <span class="sm:hidden">{{ showLightboxBoxes ? 'Cajas ✓' : 'Cajas' }}</span>
               </button>
+
               <button
                 type="button"
                 @click="closeLightbox"
-                class="w-8 h-8 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white flex items-center justify-center cursor-pointer"
+                class="w-9 h-9 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white flex items-center justify-center cursor-pointer"
                 title="Cerrar (Esc)"
+                aria-label="Cerrar visor"
               >
-                ✕
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
               </button>
             </div>
           </div>
 
-          <!-- Imagen con Canvas de Contornos -->
-          <div class="relative flex-1 bg-black flex items-center justify-center overflow-hidden min-h-[360px] sm:min-h-[500px]">
+          <!-- Área Multimedia Dual: Foto con Contornos OR Reproductor de Video Integrado -->
+          <div class="relative flex-1 bg-black flex flex-col items-center justify-center overflow-hidden min-h-[240px] sm:min-h-[440px]">
+            <!-- Flecha Anterior (ubicada por encima de la franja de controles de video) -->
             <button
               v-if="activeIndex > 0"
               type="button"
               @click="prevLightbox"
-              class="absolute left-3 z-20 w-10 h-10 rounded-full bg-black/60 hover:bg-black/90 text-white border border-white/15 flex items-center justify-center cursor-pointer"
-              title="Anterior"
+              class="absolute left-2 sm:left-3 z-20 w-10 h-10 rounded-full bg-black/65 hover:bg-black/90 text-white border border-white/15 flex items-center justify-center cursor-pointer transition-colors"
+              :class="lightboxMediaMode === 'video' ? 'top-[40%] -translate-y-1/2' : 'top-1/2 -translate-y-1/2'"
+              title="Detección anterior"
+              aria-label="Detección anterior"
             >
-              ‹
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7" /></svg>
             </button>
 
-            <div class="relative w-full h-full flex items-center justify-center">
+            <!-- MODO FOTO -->
+            <div
+              v-if="lightboxMediaMode === 'image'"
+              class="relative w-full h-full flex items-center justify-center"
+            >
               <img
                 ref="lightboxImg"
                 :src="getImageUrl(activeItem.id)"
                 alt="Captura de detección"
                 @load="drawLightboxBoxes"
-                class="w-full h-full max-h-[78vh] object-contain select-none"
+                class="w-full h-full max-h-[56vh] sm:max-h-[72vh] object-contain select-none"
               />
               <canvas
                 ref="lightboxCanvas"
                 class="absolute inset-0 w-full h-full pointer-events-none"
               ></canvas>
+
+              <!-- Botón flotante rápido sobre la captura para reproducir el video ahí mismo -->
+              <button
+                v-if="activeItem.grabacion_id"
+                type="button"
+                @click="switchToVideoMode"
+                class="absolute bottom-3 left-3 z-20 px-3.5 py-2 rounded-xl bg-black/75 hover:bg-teal-500 text-white hover:text-zinc-950 border border-teal-400/40 backdrop-blur-md text-xs font-bold flex items-center gap-2 shadow-xl transition-all cursor-pointer"
+                title="Reproducir video integrado desde 3 segundos antes del evento"
+              >
+                <svg class="w-4 h-4 shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                  <path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z" />
+                </svg>
+                <span>Ver video aquí ({{ formatOffsetClock(activeItem.segundo_offset) }})</span>
+              </button>
             </div>
 
+            <!-- MODO VIDEO INTEGRADO -->
+            <div
+              v-else
+              class="relative w-full flex-1 flex flex-col items-center justify-center bg-black"
+            >
+              <div class="relative w-full flex-1 flex items-center justify-center">
+                <video
+                  ref="lightboxVideoEl"
+                  :key="`${activeItem.id}-${videoRetryNonce}`"
+                  :src="activeVideoUrl"
+                  :poster="getImageUrl(activeItem.id)"
+                  controls
+                  playsinline
+                  preload="metadata"
+                  @loadedmetadata="handleLightboxVideoMetadata"
+                  @waiting="videoLoading = true"
+                  @canplay="videoLoading = false"
+                  @seeked="videoLoading = false"
+                  @playing="videoLoading = false"
+                  @error="handleLightboxVideoError"
+                  class="w-full h-full max-h-[50vh] sm:max-h-[66vh] object-contain bg-black"
+                ></video>
+
+                <!-- Indicador de carga / buffering sobre el poster -->
+                <div
+                  v-if="videoLoading && !videoError"
+                  class="absolute inset-0 flex items-center justify-center pointer-events-none z-10"
+                >
+                  <div class="px-4 py-2.5 rounded-2xl bg-black/80 backdrop-blur-md border border-white/15 flex items-center gap-2.5 text-xs font-semibold text-zinc-100 shadow-2xl">
+                    <svg class="animate-spin w-4 h-4 text-teal-400 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+                      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                    </svg>
+                    <span>Cargando clip en {{ formatOffsetClock(getPreRollOffset(activeItem)) }}...</span>
+                  </div>
+                </div>
+
+                <!-- Estado de error de carga de video -->
+                <div
+                  v-if="videoError"
+                  class="absolute inset-0 bg-black/80 backdrop-blur-sm flex flex-col items-center justify-center gap-3 p-4 text-center z-20"
+                >
+                  <p class="text-xs sm:text-sm text-red-300 max-w-md font-medium">{{ videoError }}</p>
+                  <div class="flex items-center gap-2">
+                    <button
+                      type="button"
+                      @click="retryLightboxVideo"
+                      class="px-3.5 py-2 rounded-xl text-xs font-bold bg-teal-500 hover:bg-teal-400 text-zinc-950 transition-colors cursor-pointer"
+                    >
+                      Reintentar
+                    </button>
+                    <button
+                      type="button"
+                      @click="switchToImageMode"
+                      class="px-3.5 py-2 rounded-xl text-xs font-bold bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border border-white/10 transition-colors cursor-pointer"
+                    >
+                      Volver a la foto
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Micro-barra de salto contextual (-5s / Instante exacto / +5s) + enlace secundario a línea de tiempo -->
+              <div class="w-full px-3 sm:px-4 py-2 bg-zinc-950/95 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <button
+                    type="button"
+                    @click="seekVideoRelative(-5)"
+                    class="px-2.5 py-1.5 rounded-lg bg-zinc-800/90 hover:bg-zinc-700 text-zinc-200 border border-white/10 text-[11px] font-mono font-bold transition-colors cursor-pointer"
+                    title="Retroceder 5 segundos"
+                  >
+                    −5s
+                  </button>
+                  <button
+                    type="button"
+                    @click="seekVideoToExact"
+                    class="px-2.5 py-1.5 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 text-teal-300 border border-teal-500/35 text-[11px] font-bold transition-colors cursor-pointer flex items-center gap-1"
+                    title="Saltar al segundo exacto de la detección"
+                  >
+                    <span>Instante exacto</span>
+                    <span class="font-mono">({{ formatOffsetClock(activeItem.segundo_offset) }})</span>
+                  </button>
+                  <button
+                    type="button"
+                    @click="seekVideoRelative(5)"
+                    class="px-2.5 py-1.5 rounded-lg bg-zinc-800/90 hover:bg-zinc-700 text-zinc-200 border border-white/10 text-[11px] font-mono font-bold transition-colors cursor-pointer"
+                    title="Avanzar 5 segundos"
+                  >
+                    +5s
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  @click="goToRecording(activeItem)"
+                  class="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-teal-300 border border-white/10 text-[11px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
+                  title="Salir de la galería y abrir este clip en la línea de tiempo multipista"
+                >
+                  <span>Abrir en línea de tiempo</span>
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- Flecha Siguiente -->
             <button
               v-if="activeIndex < items.length - 1"
               type="button"
               @click="nextLightbox"
-              class="absolute right-3 z-20 w-10 h-10 rounded-full bg-black/60 hover:bg-black/90 text-white border border-white/15 flex items-center justify-center cursor-pointer"
-              title="Siguiente"
+              class="absolute right-2 sm:right-3 z-20 w-10 h-10 rounded-full bg-black/65 hover:bg-black/90 text-white border border-white/15 flex items-center justify-center cursor-pointer transition-colors"
+              :class="lightboxMediaMode === 'video' ? 'top-[40%] -translate-y-1/2' : 'top-1/2 -translate-y-1/2'"
+              title="Siguiente detección"
+              aria-label="Siguiente detección"
             >
-              ›
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7" /></svg>
             </button>
           </div>
 
           <!-- Panel de Análisis Semántico Gemini (si existe) -->
           <div
             v-if="activeItem.gemini_resumen || activeItem.gemini_detalle || activeItem.gemini_falsa_alarma !== null"
-            class="px-4 py-2.5 border-t border-white/10 bg-indigo-950/30 flex flex-col gap-1.5"
+            class="px-3 sm:px-4 py-2.5 border-t border-white/10 bg-indigo-950/30 flex flex-col gap-1.5 shrink-0"
           >
             <div class="flex flex-wrap items-center gap-2">
               <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-300">Análisis Gemini</span>
@@ -462,8 +677,8 @@
           </div>
 
           <!-- Pie con metadatos y acciones -->
-          <div class="px-4 py-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 bg-zinc-900/60">
-            <div class="flex flex-wrap items-center gap-3 text-xs text-zinc-400 font-mono">
+          <div class="px-3 sm:px-4 py-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 bg-zinc-900/60 shrink-0">
+            <div class="flex flex-wrap items-center gap-2 sm:gap-3 text-[11px] sm:text-xs text-zinc-400 font-mono">
               <span>{{ new Date(activeItem.detectado_en).toLocaleString() }}</span>
               <span v-if="activeItem.tamanio_bytes">· {{ formatBytes(activeItem.tamanio_bytes) }}</span>
               <span v-if="activeItem.username && authStore.isAdmin()">· Usuario: {{ activeItem.username }}</span>
@@ -473,46 +688,54 @@
                   ? 'bg-blue-500/15 text-blue-300 border border-blue-500/30'
                   : 'bg-zinc-800 text-zinc-400 border border-white/10'"
               >
-                {{ activeItem.subido_drive ? 'En Google Drive' : 'Solo Local (pendiente Drive)' }}
+                {{ activeItem.subido_drive ? 'En Google Drive' : 'Solo Local' }}
               </span>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <button
+                v-if="activeItem.grabacion_id"
+                type="button"
+                @click="lightboxMediaMode === 'video' ? switchToImageMode() : switchToVideoMode()"
+                class="min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5"
+                :class="lightboxMediaMode === 'video'
+                  ? 'bg-zinc-800 hover:bg-zinc-700 text-white border border-white/15'
+                  : 'bg-teal-500 hover:bg-teal-400 text-zinc-950'"
+              >
+                <template v-if="lightboxMediaMode === 'video'">
+                  <span>Ver foto</span>
+                </template>
+                <template v-else>
+                  <span>Ver video ({{ formatOffsetClock(activeItem.segundo_offset) }})</span>
+                </template>
+              </button>
               <button
                 type="button"
                 @click="analyzeDeepWithGemini(activeItem)"
                 :disabled="analyzingDeep"
-                class="px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-500 hover:bg-indigo-400 text-white transition cursor-pointer disabled:opacity-50"
+                class="min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-500 hover:bg-indigo-400 text-white transition cursor-pointer disabled:opacity-50"
               >
                 {{ analyzingDeep ? 'Analizando HD...' : 'Analizar con Gemini' }}
               </button>
               <button
                 type="button"
                 @click="askChatAboutPhoto(activeItem)"
-                class="px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 border border-indigo-400/30 transition cursor-pointer"
+                class="min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 border border-indigo-400/30 transition cursor-pointer"
               >
-                Preguntar en Chat
-              </button>
-              <button
-                v-if="activeItem.grabacion_id"
-                type="button"
-                @click="goToRecording(activeItem)"
-                class="px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-500 hover:bg-teal-400 text-zinc-950 transition cursor-pointer"
-              >
-                Ir al video ({{ formatOffsetClock(activeItem.segundo_offset) }})
+                Chat
               </button>
               <a
                 v-if="activeItem.url_drive"
                 :href="activeItem.url_drive"
                 target="_blank"
-                class="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 border border-blue-500/30 transition"
+                class="min-h-[36px] inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 border border-blue-500/30 transition"
               >
-                Google Drive
+                Drive
               </a>
               <a
                 :href="getImageUrl(activeItem.id)"
                 :download="`deteccion_${activeItem.id}_${activeItem.clase}.jpg`"
-                class="px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-white/10 transition"
+                class="min-h-[36px] inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-white/10 transition"
               >
                 Descargar
               </a>
@@ -520,7 +743,7 @@
                 type="button"
                 @click="deleteItem(activeItem)"
                 :disabled="deleting"
-                class="px-3 py-1.5 rounded-lg text-xs font-bold bg-red-500/15 hover:bg-red-500 text-red-400 hover:text-white border border-red-500/30 transition cursor-pointer disabled:opacity-50"
+                class="min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold bg-red-500/15 hover:bg-red-500 text-red-400 hover:text-white border border-red-500/30 transition cursor-pointer disabled:opacity-50"
               >
                 {{ deleting ? 'Eliminando...' : 'Eliminar' }}
               </button>
@@ -679,8 +902,114 @@ const activeIndex = ref(-1)
 const showLightboxBoxes = ref(true)
 const lightboxImg = ref(null)
 const lightboxCanvas = ref(null)
+const mobileFiltersOpen = ref(false)
+
+// Estado del reproductor de video integrado dentro del Lightbox
+const PREROLL_SECONDS = 3
+const lightboxMediaMode = ref('image') // 'image' | 'video'
+const lightboxVideoEl = ref(null)
+const videoLoading = ref(false)
+const videoError = ref('')
+const videoRetryNonce = ref(0)
 
 const activeItem = computed(() => (activeIndex.value >= 0 ? items.value[activeIndex.value] || null : null))
+
+const activeFiltersCount = computed(() => {
+  let count = 0
+  if (filters.value.categoria) count++
+  if (filters.value.transmisionId) count++
+  if (filters.value.userId) count++
+  if (filters.value.desde || filters.value.hasta) count++
+  if (filters.value.riesgo) count++
+  if (filters.value.ocultarFalsas) count++
+  return count
+})
+
+const getPreRollOffset = (item) => {
+  return Math.max(0, (Number(item?.segundo_offset) || 0) - PREROLL_SECONDS)
+}
+
+const activeVideoUrl = computed(() => {
+  const item = activeItem.value
+  if (!item || !item.grabacion_id) return ''
+  const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3000'
+  const retryPart = videoRetryNonce.value > 0 ? `&_r=${videoRetryNonce.value}` : ''
+  return `${backendUrl}/api/grabaciones/stream/${item.grabacion_id}?token=${authStore.token}${retryPart}`
+})
+
+const cleanupLightboxVideo = () => {
+  const el = lightboxVideoEl.value
+  if (el) {
+    try {
+      el.pause()
+      el.removeAttribute('src')
+      el.load()
+    } catch {}
+  }
+  videoLoading.value = false
+  videoError.value = ''
+}
+
+const switchToVideoMode = () => {
+  if (!activeItem.value?.grabacion_id) return
+  videoError.value = ''
+  videoLoading.value = true
+  lightboxMediaMode.value = 'video'
+}
+
+const switchToImageMode = () => {
+  cleanupLightboxVideo()
+  lightboxMediaMode.value = 'image'
+  nextTick(() => drawLightboxBoxes())
+}
+
+const handleLightboxVideoMetadata = () => {
+  const el = lightboxVideoEl.value
+  const item = activeItem.value
+  if (!el || !item) return
+  const target = getPreRollOffset(item)
+  try {
+    if (Number.isFinite(el.duration) && el.duration > 0) {
+      el.currentTime = Math.min(target, Math.max(0, el.duration - 0.5))
+    } else {
+      el.currentTime = target
+    }
+    el.play().catch(() => {
+      videoLoading.value = false
+    })
+  } catch {
+    videoLoading.value = false
+  }
+}
+
+const handleLightboxVideoError = () => {
+  videoLoading.value = false
+  videoError.value = 'No se pudo cargar el clip de video. Es posible que haya sido eliminado o falló la conexión.'
+}
+
+const retryLightboxVideo = () => {
+  videoError.value = ''
+  videoLoading.value = true
+  videoRetryNonce.value++
+}
+
+const seekVideoRelative = (deltaSec) => {
+  const el = lightboxVideoEl.value
+  if (!el) return
+  const maxDur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : Infinity
+  el.currentTime = Math.max(0, Math.min(maxDur, (el.currentTime || 0) + deltaSec))
+  el.play().catch(() => {})
+}
+
+const seekVideoToExact = () => {
+  const el = lightboxVideoEl.value
+  const item = activeItem.value
+  if (!el || !item) return
+  const target = Math.max(0, Number(item.segundo_offset) || 0)
+  const maxDur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : Infinity
+  el.currentTime = Math.min(target, maxDur)
+  el.play().catch(() => {})
+}
 
 const categoryFilters = [
   { value: '', label: 'Todos', dotClass: '', activeClass: 'bg-zinc-800 text-white border-white/20' },
@@ -894,20 +1223,32 @@ const goToPage = (p) => {
 }
 
 const openLightbox = (idx) => {
+  cleanupLightboxVideo()
+  lightboxMediaMode.value = 'image'
   activeIndex.value = idx
   nextTick(() => drawLightboxBoxes())
 }
 
 const closeLightbox = () => {
+  cleanupLightboxVideo()
+  lightboxMediaMode.value = 'image'
   activeIndex.value = -1
 }
 
 const prevLightbox = () => {
-  if (activeIndex.value > 0) activeIndex.value--
+  if (activeIndex.value > 0) {
+    cleanupLightboxVideo()
+    lightboxMediaMode.value = 'image'
+    activeIndex.value--
+  }
 }
 
 const nextLightbox = () => {
-  if (activeIndex.value < items.value.length - 1) activeIndex.value++
+  if (activeIndex.value < items.value.length - 1) {
+    cleanupLightboxVideo()
+    lightboxMediaMode.value = 'image'
+    activeIndex.value++
+  }
 }
 
 const toggleLightboxBoxes = () => {
@@ -977,6 +1318,8 @@ const deleteItem = async (item) => {
   deleting.value = true
   try {
     await http.delete(`/detecciones/${item.id}`)
+    cleanupLightboxVideo()
+    lightboxMediaMode.value = 'image'
     items.value = items.value.filter((i) => i.id !== item.id)
     total.value = Math.max(0, total.value - 1)
     if (items.value.length === 0) {
@@ -993,13 +1336,22 @@ const deleteItem = async (item) => {
 
 const handleKeydown = (e) => {
   if (!activeItem.value) return
-  if (e.key === 'Escape') closeLightbox()
-  else if (e.key === 'ArrowLeft') prevLightbox()
+  if (e.key === 'Escape') {
+    closeLightbox()
+    return
+  }
+  const tag = e.target?.tagName
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'VIDEO') return
+  if (e.key === 'ArrowLeft') prevLightbox()
   else if (e.key === 'ArrowRight') nextLightbox()
 }
 
 watch(activeItem, () => {
-  nextTick(() => drawLightboxBoxes())
+  nextTick(() => {
+    if (lightboxMediaMode.value === 'image') {
+      drawLightboxBoxes()
+    }
+  })
 })
 
 onMounted(() => {
@@ -1010,6 +1362,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  cleanupLightboxVideo()
   window.removeEventListener('keydown', handleKeydown)
   window.removeEventListener('resize', drawLightboxBoxes)
 })

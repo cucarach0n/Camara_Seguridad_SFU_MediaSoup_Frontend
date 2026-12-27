@@ -1,26 +1,26 @@
 <template>
-  <div class="w-full max-w-[1400px] mx-auto animate-[fade-in_0.5s_ease-out] flex flex-col h-[85vh]">
+  <div class="w-full max-w-[1400px] mx-auto animate-[fade-in_0.5s_ease-out] flex flex-col min-h-0 lg:h-[calc(100vh-110px)] pb-6 lg:pb-0">
     <!-- Cabecera -->
-    <div class="flex flex-wrap items-center justify-between gap-3 mb-6 shrink-0">
-      <div class="flex items-center gap-3">
-        <div class="p-2 bg-gradient-to-br from-rose-500 to-orange-500 rounded-lg shadow-lg shadow-rose-500/20">
-          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+    <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3 mb-3 lg:mb-5 shrink-0">
+      <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+        <div class="p-1.5 sm:p-2 bg-gradient-to-br from-rose-500 to-orange-500 rounded-lg shadow-lg shadow-rose-500/20 shrink-0">
+          <svg class="w-5 h-5 sm:w-6 sm:h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
         </div>
-        <div>
-          <h2 class="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-white to-zinc-400">Archivo DVR Multipista</h2>
-          <p class="text-zinc-500 text-sm font-medium">Línea de tiempo sincronizada para todas las cámaras</p>
+        <div class="min-w-0">
+          <h2 class="text-xl sm:text-2xl lg:text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-white to-zinc-400 truncate">Archivo DVR Multipista</h2>
+          <p class="hidden sm:block text-zinc-500 text-xs sm:text-sm font-medium">Línea de tiempo sincronizada para todas las cámaras</p>
         </div>
       </div>
 
       <button
         type="button"
         @click="chatOpen = true"
-        class="px-3.5 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-indigo-500 to-teal-500 hover:brightness-110 text-white shadow-lg shadow-indigo-500/20 transition flex items-center gap-1.5 cursor-pointer"
+        class="px-3 sm:px-3.5 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-indigo-500 to-teal-500 hover:brightness-110 text-white shadow-lg shadow-indigo-500/20 transition flex items-center gap-1.5 cursor-pointer shrink-0"
       >
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
         </svg>
-        Asistente IA
+        <span>Asistente IA</span>
       </button>
     </div>
 
@@ -40,26 +40,140 @@
     </div>
 
     <!-- Interfaz Principal DVR Multipista -->
-    <div v-else class="flex-1 flex flex-col lg:flex-row gap-6 min-h-0">
-      
-      <!-- Panel Izquierdo: Almanaque Mensual -->
-      <div class="lg:w-80 flex flex-col gap-4 shrink-0 lg:h-full">
-        <div class="bg-zinc-900/40 backdrop-blur-xl border border-white/5 rounded-3xl p-5 flex flex-col h-full shadow-2xl overflow-hidden">
-          <!-- Título y acceso rápido -->
-          <div class="flex items-center justify-between mb-4 shrink-0">
-            <h3 class="text-white font-bold flex items-center gap-2">
-              <svg class="w-4 h-4 text-teal-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-              Calendario DVR
-            </h3>
-            <button
-              v-if="latestDate"
-              @click="goToLatestDate"
-              class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-zinc-800/80 hover:bg-teal-500/20 text-zinc-300 hover:text-teal-300 border border-white/5 hover:border-teal-500/30 transition-colors cursor-pointer"
-              title="Ir al día más reciente con grabaciones"
+    <div v-else class="flex-1 flex flex-col lg:flex-row gap-3 lg:gap-6 min-h-0">
+
+      <!-- Barra de Fecha Rápida (solo móvil/tablet < lg): permite ver el video arriba sin scroll -->
+      <div class="lg:hidden flex flex-col gap-2 shrink-0">
+        <div class="flex items-center justify-between gap-1.5 bg-zinc-900/60 backdrop-blur-xl border border-white/10 rounded-2xl p-1.5 shadow-lg">
+          <button
+            type="button"
+            :disabled="!prevActiveDate"
+            @click="prevActiveDate && selectDate(prevActiveDate)"
+            class="w-10 h-10 rounded-xl flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
+            title="Día anterior con grabaciones"
+            aria-label="Día anterior con grabaciones"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"></path></svg>
+          </button>
+
+          <button
+            type="button"
+            @click="mobileCalendarOpen = true"
+            class="flex-1 min-w-0 h-10 px-3 rounded-xl bg-zinc-950/70 hover:bg-zinc-800/90 border border-white/10 flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            title="Abrir calendario DVR"
+          >
+            <svg class="w-4 h-4 text-teal-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+            <span class="text-xs sm:text-sm font-bold text-white truncate">
+              {{ selectedDate ? formatDate(selectedDate) : 'Seleccionar fecha' }}
+            </span>
+            <span
+              v-if="selectedDaySummary"
+              class="px-1.5 py-0.5 rounded-md bg-teal-500/15 text-teal-300 border border-teal-500/25 text-[10px] font-mono font-bold shrink-0"
             >
-              Más reciente
-            </button>
-          </div>
+              {{ selectedDaySummary.totalClips }}
+            </span>
+            <svg class="w-3.5 h-3.5 text-zinc-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+          </button>
+
+          <button
+            type="button"
+            :disabled="!nextActiveDate"
+            @click="nextActiveDate && selectDate(nextActiveDate)"
+            class="w-10 h-10 rounded-xl flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
+            title="Día siguiente con grabaciones"
+            aria-label="Día siguiente con grabaciones"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"></path></svg>
+          </button>
+
+          <button
+            v-if="latestDate && selectedDate !== latestDate"
+            type="button"
+            @click="goToLatestDate"
+            class="h-10 px-2.5 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/30 text-[11px] font-bold text-teal-300 transition-colors cursor-pointer shrink-0"
+            title="Ir al día más reciente"
+          >
+            Reciente
+          </button>
+        </div>
+
+        <!-- Badges compactos del día en móvil (Postproceso IA y Continuidad) -->
+        <div
+          v-if="(dayPostprocesoStats.total > 0 || dayContinuity)"
+          class="flex items-center gap-2 px-1 flex-wrap text-[10px]"
+        >
+          <span
+            v-if="dayPostprocesoStats.total > 0"
+            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-zinc-900/80 border border-white/10 text-zinc-300 font-mono"
+          >
+            <span
+              class="w-1.5 h-1.5 rounded-full"
+              :class="dayPostprocesoStats.porcentaje >= 100 ? 'bg-emerald-400' : dayPostprocesoStats.enProceso > 0 ? 'bg-cyan-400 animate-ping' : 'bg-indigo-400'"
+            ></span>
+            IA {{ dayPostprocesoStats.porcentaje }}%
+          </span>
+          <button
+            v-if="dayContinuity"
+            type="button"
+            @click="mobileCalendarOpen = true"
+            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-zinc-900/80 border border-white/10 text-zinc-300 font-mono cursor-pointer"
+          >
+            <span
+              class="w-1.5 h-1.5 rounded-full"
+              :class="dayContinuity.globalSlaPercent >= 99.5 ? 'bg-emerald-400' : dayContinuity.globalSlaPercent >= 95 ? 'bg-amber-400' : 'bg-rose-400'"
+            ></span>
+            SLA {{ dayContinuity.globalSlaPercent.toFixed(1) }}%
+            <span v-if="dayContinuity.totalGaps > 0" class="text-amber-300">· {{ dayContinuity.totalGaps }}h</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Panel Izquierdo (Escritorio >= lg) / Bottom Sheet (Móvil < lg): Almanaque Mensual -->
+      <Teleport to="body" :disabled="isDesktopLg">
+        <div
+          v-if="isDesktopLg || mobileCalendarOpen"
+          :class="isDesktopLg
+            ? 'lg:w-80 flex flex-col gap-4 shrink-0 lg:h-full'
+            : 'fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end justify-center'"
+          @click.self="!isDesktopLg && (mobileCalendarOpen = false)"
+        >
+          <div
+            class="flex flex-col shadow-2xl overflow-hidden"
+            :class="isDesktopLg
+              ? 'bg-zinc-900/40 backdrop-blur-xl border border-white/5 rounded-3xl p-5 h-full w-full'
+              : 'w-full max-w-lg max-h-[86dvh] bg-zinc-950 border-t border-white/15 rounded-t-3xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] overflow-y-auto'"
+          >
+            <!-- Manija visual en Bottom Sheet móvil -->
+            <div v-if="!isDesktopLg" class="flex justify-center pb-2 -mt-1">
+              <span class="w-10 h-1 rounded-full bg-white/20"></span>
+            </div>
+
+            <!-- Título y acceso rápido -->
+            <div class="flex items-center justify-between mb-4 shrink-0 gap-2">
+              <h3 class="text-white font-bold flex items-center gap-2">
+                <svg class="w-4 h-4 text-teal-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                Calendario DVR
+              </h3>
+              <div class="flex items-center gap-1.5">
+                <button
+                  v-if="latestDate"
+                  @click="goToLatestDate"
+                  class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-zinc-800/80 hover:bg-teal-500/20 text-zinc-300 hover:text-teal-300 border border-white/5 hover:border-teal-500/30 transition-colors cursor-pointer"
+                  title="Ir al día más reciente con grabaciones"
+                >
+                  Más reciente
+                </button>
+                <button
+                  v-if="!isDesktopLg"
+                  type="button"
+                  @click="mobileCalendarOpen = false"
+                  class="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                  aria-label="Cerrar calendario"
+                >
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                </button>
+              </div>
+            </div>
 
           <!-- Navegación de Mes -->
           <div class="flex items-center justify-between bg-zinc-950/60 border border-white/5 rounded-xl px-2 py-1.5 mb-3 shrink-0">
@@ -214,7 +328,7 @@
                 v-for="src in selectedDaySummary.sources"
                 :key="src.key"
                 type="button"
-                @click="currentRecording = src.firstClip"
+                @click="selectSourceTrack(src)"
                 class="w-full text-left px-3 py-2 rounded-xl border transition-colors flex items-center justify-between gap-2 cursor-pointer"
                 :class="currentRecording && currentRecording._track?.key === src.key
                   ? 'bg-zinc-800/80 border-white/15 text-white'
@@ -233,31 +347,36 @@
               </button>
             </div>
           </div>
+          </div>
         </div>
-      </div>
+      </Teleport>
 
       <!-- Panel Central: Reproductor y Multipista -->
-      <div class="flex-1 flex flex-col min-w-0 bg-zinc-900/40 backdrop-blur-xl border border-white/5 rounded-3xl p-1 sm:p-5 shadow-2xl relative h-full">
+      <div class="flex-1 flex flex-col min-w-0 bg-zinc-900/40 backdrop-blur-xl border border-white/5 rounded-2xl sm:rounded-3xl p-2 sm:p-4 lg:p-5 shadow-2xl relative lg:h-full">
         
         <!-- Reproductor Superior -->
-        <div class="flex-1 bg-black rounded-2xl overflow-hidden relative shadow-inner group flex items-center justify-center min-h-[250px]">
+        <div
+          ref="playerSectionEl"
+          class="aspect-video lg:aspect-auto lg:flex-1 bg-black rounded-xl sm:rounded-2xl overflow-hidden relative shadow-inner group flex items-center justify-center lg:min-h-[250px]"
+        >
           <video 
             v-if="currentRecording && currentRecording.nombre_archivo" 
             ref="videoPlayer"
             :src="getVideoUrl(currentRecording)" 
             controls 
-            autoplay 
+            autoplay
+            playsinline
             class="w-full h-full object-contain"
           ></video>
           <div v-else class="text-zinc-600 flex flex-col items-center gap-3 p-4 text-center">
-            <svg class="w-16 h-16 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-            <p class="font-medium text-sm">
-              {{ loadingDay ? 'Cargando grabaciones del día...' : 'Selecciona un fragmento en cualquiera de las pistas de la línea de tiempo' }}
+            <svg class="w-14 h-14 sm:w-16 sm:h-16 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+            <p class="font-medium text-xs sm:text-sm">
+              {{ loadingDay ? 'Cargando grabaciones del día...' : 'Selecciona un fragmento en cualquiera de las pistas' }}
             </p>
           </div>
 
-          <!-- Metadatos Flotantes (Hover) -->
-          <div v-if="currentRecording" class="absolute top-0 left-0 right-0 p-4 bg-gradient-to-b from-black/80 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex justify-between items-start pointer-events-none">
+          <!-- Metadatos Flotantes (Hover en escritorio >= lg) -->
+          <div v-if="currentRecording" class="hidden lg:flex absolute top-0 left-0 right-0 p-4 bg-gradient-to-b from-black/80 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 justify-between items-start pointer-events-none">
             <div>
               <h4 class="text-white font-bold drop-shadow-md flex items-center gap-2">
                 <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
@@ -272,20 +391,88 @@
               <a :href="getVideoUrl(currentRecording)" :download="currentRecording.nombre_archivo" class="w-8 h-8 flex items-center justify-center bg-zinc-800/80 hover:bg-zinc-700 text-white rounded-lg backdrop-blur-sm transition-colors shadow-lg" title="Descargar">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
               </a>
-              <button @click="deleteGrabacion(currentRecording)" class="w-8 h-8 flex items-center justify-center bg-rose-500/80 hover:bg-rose-500 text-white rounded-lg backdrop-blur-sm transition-colors shadow-lg" title="Eliminar fragmento">
+              <button @click="deleteGrabacion(currentRecording)" class="w-8 h-8 flex items-center justify-center bg-rose-500/80 hover:bg-rose-500 text-white rounded-lg backdrop-blur-sm transition-colors shadow-lg cursor-pointer" title="Eliminar fragmento">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
               </button>
             </div>
           </div>
         </div>
 
-        <!-- Información Inferior del video + Filtros IA -->
-        <div class="mt-3 mb-2 shrink-0 flex flex-wrap items-center justify-between px-2 gap-3">
-          <div class="flex items-center gap-4 flex-wrap">
-            <span v-if="currentRecording" class="text-sm font-medium text-zinc-300">
+        <!-- Banda de Metadatos y Acciones Directas (siempre visible en móvil/tablet < lg sin depender de hover) -->
+        <div
+          v-if="currentRecording"
+          class="flex lg:hidden items-center justify-between gap-2 mt-2.5 px-1.5 py-2 rounded-xl bg-zinc-950/70 border border-white/5 shrink-0"
+        >
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-rose-500 shrink-0"></span>
+              <span class="text-xs sm:text-sm font-bold text-white truncate">
+                {{ currentRecording._track?.label || resolveRecordingTrack(currentRecording).label }}
+              </span>
+            </div>
+            <p class="text-[11px] font-mono text-teal-400 truncate mt-0.5">
+              {{ currentRecording._fullDateTime }}
+            </p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <a
+              v-if="currentRecording.subido_drive"
+              :href="currentRecording.url_drive"
+              target="_blank"
+              class="w-10 h-10 flex items-center justify-center bg-blue-500/20 hover:bg-blue-500/35 text-blue-300 border border-blue-500/30 rounded-xl transition-colors"
+              title="Ver en Google Drive"
+              aria-label="Ver en Google Drive"
+            >
+              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M22.016 16.518L15.342 5.011H8.694l6.674 11.507h6.648zm-16.143-6.52L2.52 16.516a2.002 2.002 0 00.17 2.016A2.004 2.004 0 004.385 19.5h13.31l-3.352-5.787H5.873zm3.795-1.272L13.018 3.53a2.008 2.008 0 00-1.742-1.03H4.632a2.004 2.004 0 00-1.745 1.026L10.51 16.52l-.842-7.794z"/></svg>
+            </a>
+            <a
+              :href="getVideoUrl(currentRecording)"
+              :download="currentRecording.nombre_archivo"
+              class="w-10 h-10 flex items-center justify-center bg-zinc-800/90 hover:bg-zinc-700 text-zinc-200 border border-white/10 rounded-xl transition-colors"
+              title="Descargar grabación"
+              aria-label="Descargar grabación"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+            </a>
+            <button
+              type="button"
+              @click="deleteGrabacion(currentRecording)"
+              class="w-10 h-10 flex items-center justify-center bg-rose-500/15 hover:bg-rose-500 text-rose-300 hover:text-white border border-rose-500/30 rounded-xl transition-colors cursor-pointer"
+              title="Eliminar fragmento"
+              aria-label="Eliminar fragmento"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Selector Horizontal de Cámaras del día (solo móvil/tablet < lg cuando hay >1 cámara) -->
+        <div
+          v-if="selectedDaySummary && selectedDaySummary.sources.length > 1"
+          class="flex lg:hidden items-center gap-1.5 overflow-x-auto custom-scrollbar mt-2.5 pb-1 px-0.5 shrink-0"
+        >
+          <button
+            v-for="src in selectedDaySummary.sources"
+            :key="'mob-src-' + src.key"
+            type="button"
+            @click="selectSourceTrack(src)"
+            class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors flex items-center gap-1.5 cursor-pointer"
+            :class="activeTrackKey === src.key
+              ? 'bg-teal-500/20 border-teal-400/50 text-teal-200'
+              : 'bg-zinc-950/70 border-white/10 text-zinc-400 hover:text-zinc-200'"
+          >
+            <span class="truncate max-w-[140px]">{{ src.name }}</span>
+            <span class="text-[10px] font-mono opacity-80">({{ src.count }})</span>
+          </button>
+        </div>
+
+        <!-- Información Inferior del video + Filtros IA + Conmutador móvil -->
+        <div class="mt-2.5 mb-2 shrink-0 flex flex-wrap items-center justify-between px-1 sm:px-2 gap-2.5">
+          <div class="flex items-center gap-3 flex-wrap">
+            <span v-if="currentRecording" class="text-xs sm:text-sm font-medium text-zinc-300">
               Tamaño: <span class="text-white font-mono">{{ formatBytes(currentRecording.tamanio_bytes) }}</span>
             </span>
-            <span v-if="currentRecording && currentRecording.duracion_segundos" class="text-sm font-medium text-zinc-300">
+            <span v-if="currentRecording && currentRecording.duracion_segundos" class="text-xs sm:text-sm font-medium text-zinc-300">
               Duración: <span class="text-white font-mono">{{ formatTime(currentRecording.duracion_segundos) }}</span>
             </span>
             <span
@@ -301,7 +488,7 @@
             >
               Analizando en Colab...
             </span>
-            <span v-if="!currentRecording && selectedDate" class="text-sm text-zinc-500">
+            <span v-if="!currentRecording && selectedDate" class="text-xs sm:text-sm text-zinc-500">
               Se seleccionó el día {{ formatDate(selectedDate) }}
             </span>
           </div>
@@ -323,19 +510,62 @@
               <span v-if="dayCategoryCounts[cat.value] > 0" class="font-mono text-[10px] opacity-80">{{ dayCategoryCounts[cat.value] }}</span>
             </button>
           </div>
-          
-          <div class="flex items-center gap-3">
-            <svg class="w-4 h-4 text-zinc-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7"></path></svg>
-            <input 
-              type="range" 
-              min="1" 
-              max="24" 
-              step="1" 
-              v-model.number="zoomLevel"
-              class="w-24 sm:w-32 accent-teal-500 cursor-pointer"
-              title="Ajustar zoom de la línea de tiempo"
+
+          <!-- Conmutador móvil (Timeline | Lista por hora) + Controles de zoom -->
+          <div class="flex items-center justify-between gap-2 w-full sm:w-auto">
+            <!-- Conmutador solo visible en < lg -->
+            <div class="flex lg:hidden gap-1 p-1 bg-zinc-950/80 border border-white/10 rounded-xl shrink-0">
+              <button
+                type="button"
+                @click="mobileClipsMode = 'timeline'"
+                class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer"
+                :class="mobileClipsMode === 'timeline' ? 'bg-teal-500 text-zinc-950' : 'text-zinc-400 hover:text-white'"
+              >
+                Timeline
+              </button>
+              <button
+                type="button"
+                @click="mobileClipsMode = 'list'"
+                class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer"
+                :class="mobileClipsMode === 'list' ? 'bg-teal-500 text-zinc-950' : 'text-zinc-400 hover:text-white'"
+              >
+                Lista por hora
+              </button>
+            </div>
+
+            <!-- Zoom del timeline (oculto en móvil cuando está activa la Lista por hora) -->
+            <div
+              v-show="isDesktopLg || mobileClipsMode === 'timeline'"
+              class="flex items-center gap-1.5 sm:gap-2.5 ml-auto"
             >
-            <span class="text-xs text-zinc-500 font-mono font-bold w-8 text-right">{{ zoomLevel }}x</span>
+              <button
+                type="button"
+                @click="zoomLevel = Math.max(1, zoomLevel - 1)"
+                :disabled="zoomLevel <= 1"
+                class="w-7 h-7 rounded-lg bg-zinc-950/80 hover:bg-zinc-800 border border-white/10 text-zinc-300 flex items-center justify-center text-xs font-bold disabled:opacity-35 cursor-pointer"
+                title="Alejar línea de tiempo"
+                aria-label="Alejar línea de tiempo"
+              >−</button>
+              <input 
+                type="range" 
+                min="1" 
+                max="24" 
+                step="1" 
+                v-model.number="zoomLevel"
+                class="w-20 sm:w-28 accent-teal-500 cursor-pointer"
+                title="Ajustar zoom de la línea de tiempo"
+                aria-label="Zoom de la línea de tiempo"
+              >
+              <button
+                type="button"
+                @click="zoomLevel = Math.min(24, zoomLevel + 1)"
+                :disabled="zoomLevel >= 24"
+                class="w-7 h-7 rounded-lg bg-zinc-950/80 hover:bg-zinc-800 border border-white/10 text-zinc-300 flex items-center justify-center text-xs font-bold disabled:opacity-35 cursor-pointer"
+                title="Acercar línea de tiempo"
+                aria-label="Acercar línea de tiempo"
+              >+</button>
+              <span class="text-xs text-zinc-400 font-mono font-bold w-7 text-right">{{ zoomLevel }}x</span>
+            </div>
           </div>
         </div>
 
@@ -383,8 +613,76 @@
           </div>
         </div>
 
+        <!-- Lista de Clips por Hora (modo opcional en móvil < lg) -->
+        <div
+          v-if="!isDesktopLg && mobileClipsMode === 'list'"
+          class="relative shrink-0 border border-white/5 bg-zinc-950/90 rounded-xl p-2.5 space-y-3"
+        >
+          <div v-if="loadingDay" class="py-8 flex items-center justify-center gap-2 text-xs text-zinc-300 font-medium">
+            <svg class="animate-spin h-4 w-4 text-teal-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>
+            Cargando clips del día...
+          </div>
+
+          <div v-else-if="activeTrackClipsByHour.length === 0" class="py-8 text-center text-xs text-zinc-500">
+            No hay clips registrados para esta cámara en la fecha seleccionada.
+          </div>
+
+          <template v-else>
+            <div v-for="group in activeTrackClipsByHour" :key="group.hourKey" class="space-y-1.5">
+              <div class="flex items-center justify-between px-1">
+                <span class="text-[11px] font-mono font-bold text-teal-300">{{ group.hourRangeLabel }}</span>
+                <span class="text-[10px] font-mono text-zinc-500">{{ group.clips.length }} {{ group.clips.length === 1 ? 'clip' : 'clips' }}</span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                <button
+                  v-for="clip in group.clips"
+                  :key="'list-clip-' + clip.id"
+                  type="button"
+                  @click="selectClipFromMobileList(clip)"
+                  class="w-full min-h-[48px] px-3 py-2 rounded-xl border text-left transition-all flex items-center justify-between gap-2 cursor-pointer"
+                  :class="currentRecording?.id === clip.id
+                    ? 'bg-teal-500/20 border-teal-400/70 text-white shadow-[0_0_12px_rgba(20,184,166,0.2)]'
+                    : 'bg-zinc-900/70 border-white/5 hover:border-white/15 text-zinc-200'"
+                >
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                      <span
+                        class="w-2 h-2 rounded-full shrink-0"
+                        :class="currentRecording?.id === clip.id ? 'bg-teal-400 animate-pulse' : 'bg-rose-500/80'"
+                      ></span>
+                      <span class="text-xs font-mono font-bold">{{ clip._timeLabel }}</span>
+                      <span class="text-[10px] font-mono text-zinc-400">· {{ formatTime(clip.duracion_segundos) }}</span>
+                    </div>
+                    <div class="text-[10px] font-mono text-zinc-500 mt-0.5">
+                      {{ formatBytes(clip.tamanio_bytes) }}
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <span
+                      v-if="clip.postproceso?.estado === 'completado'"
+                      class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[9px] font-bold"
+                    >
+                      IA ✓
+                    </span>
+                    <span
+                      v-if="(clipDetectionCountsMap.get(Number(clip.id)) || 0) > 0"
+                      class="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-200 border border-cyan-400/30 text-[10px] font-mono font-bold"
+                    >
+                      {{ clipDetectionCountsMap.get(Number(clip.id)) }} det
+                    </span>
+                  </div>
+                </button>
+              </div>
+            </div>
+          </template>
+        </div>
+
         <!-- Timeline Multipista -->
-        <div ref="timelineContainer" class="relative shrink-0 border border-white/5 bg-zinc-950 rounded-xl overflow-x-auto custom-scrollbar">
+        <div
+          v-show="isDesktopLg || mobileClipsMode === 'timeline'"
+          ref="timelineContainer"
+          class="relative shrink-0 border border-white/5 bg-zinc-950 rounded-xl overflow-x-auto custom-scrollbar"
+        >
           <div
             v-if="loadingDay"
             class="absolute inset-0 z-40 bg-zinc-950/70 backdrop-blur-[1px] flex items-center justify-center gap-2 text-xs text-zinc-300 font-medium"
@@ -396,7 +694,7 @@
           <div class="flex flex-col relative pb-6 pt-2" :style="{ minWidth: `max(600px, ${zoomLevel * 100}%)` }">
             
             <!-- Marcas de Horas y Minutos (Background Grid) -->
-            <div class="absolute inset-y-0 left-[120px] right-2 pointer-events-none z-0 flex justify-between">
+            <div class="absolute inset-y-0 left-[100px] sm:left-[120px] right-2 pointer-events-none z-0 flex justify-between">
               <!-- Dividimos 24 horas en intervalos de 5 minutos: 24 * 12 = 288 intervalos (+1 para cerrar) = 289 lineas -->
               <div v-for="tick in timelineGridTicks" :key="tick.idx" class="h-full w-[1px] relative" :class="tick.lineClass">
                 
@@ -424,12 +722,12 @@
                 :key="'track-' + track.key"
                 class="flex h-14 items-center w-full"
               >
-                <!-- Etiqueta de la Cámara -->
+                <!-- Etiqueta de la Cámara (sticky a la izquierda en scroll horizontal) -->
                 <div
-                  class="w-[110px] shrink-0 pr-2 border-r border-white/10 flex flex-col justify-center leading-tight pt-3"
+                  class="sticky left-0 z-30 w-[92px] sm:w-[110px] shrink-0 pr-2 bg-zinc-950/95 backdrop-blur-sm border-r border-white/10 flex flex-col justify-center leading-tight h-full pt-3"
                   :title="track.label"
                 >
-                  <span class="truncate text-xs font-bold" :class="track.deleted ? 'text-amber-300/80' : 'text-zinc-400'">
+                  <span class="truncate text-xs font-bold" :class="track.deleted ? 'text-amber-300/80' : 'text-zinc-300'">
                     {{ track.baseName }}
                   </span>
                   <span v-if="track.deleted" class="text-[9px] font-semibold uppercase tracking-wide text-amber-400/70">
@@ -439,18 +737,22 @@
                 
                 <!-- Pista de 24 horas en 2 carriles independientes: puntos IA arriba, video 100% despejado abajo -->
                 <div class="flex-1 relative h-full mx-2 group">
-                  <!-- Carril Superior: Puntos de Detecciones IA (memoizados por zoom/filtro) -->
-                  <div class="absolute top-0.5 inset-x-0 h-4 z-30 pointer-events-none">
+                  <!-- Carril Superior: Puntos de Detecciones IA (hitbox táctil 20x20px con punto limpio) -->
+                  <div class="absolute top-0 inset-x-0 h-5 z-30 pointer-events-none">
                     <button
                       v-for="marker in (trackMarkerClustersMap[track.key] || [])"
                       :key="marker.key"
                       type="button"
                       @click.stop="selectDetectionFromTimeline(marker.primaryDet, track.recordings)"
-                      class="pointer-events-auto absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full cursor-pointer transition-transform duration-150 hover:scale-150 hover:z-40 shadow"
-                      :class="getClusterMarkerClass(marker)"
+                      class="pointer-events-auto absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-5 h-5 flex items-center justify-center cursor-pointer group/dot hover:z-40"
                       :style="{ left: marker.leftPercent + '%' }"
                       :title="marker.tooltip"
-                    ></button>
+                    >
+                      <span
+                        class="block rounded-full transition-transform duration-150 group-hover/dot:scale-150 shadow"
+                        :class="getClusterMarkerClass(marker)"
+                      ></span>
+                    </button>
                   </div>
 
                   <!-- Carril Inferior: Fondo de la pista de video -->
@@ -461,7 +763,7 @@
                     v-for="g in track.recordings" 
                     :key="g.id"
                     @click="currentRecording = g"
-                    class="absolute top-[22px] bottom-2 rounded-sm cursor-pointer transition-colors duration-150 border shadow-sm min-w-[4px]"
+                    class="absolute top-[22px] bottom-2 rounded-sm cursor-pointer transition-colors duration-150 border shadow-sm min-w-[6px]"
                     :class="currentRecording?.id === g.id ? 'bg-teal-500 border-teal-300 z-20 shadow-[0_0_12px_rgba(20,184,166,0.8)] scale-y-110' : 'bg-rose-500/80 border-rose-400/50 hover:bg-rose-400 z-10 hover:z-20 hover:scale-y-105'"
                     :style="{ left: g._leftPercent + '%', width: g._widthPercent + '%' }"
                     :title="g._title"
@@ -503,7 +805,7 @@
 </style>
 
 <script setup>
-import { ref, shallowRef, computed, onMounted, watch, nextTick } from 'vue'
+import { ref, shallowRef, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { http } from '../api/http'
 import { useAuthStore } from '../stores/auth.store'
@@ -569,8 +871,42 @@ const dayTracks = shallowRef({}) // { [trackKey]: { key, baseName, label, delete
 const selectedDate = ref(null)
 const currentRecording = shallowRef(null)
 const videoPlayer = ref(null)
-const zoomLevel = ref(1)
+const playerSectionEl = ref(null)
+const isDesktopLg = ref(typeof window !== 'undefined' ? window.innerWidth >= 1024 : true)
+const mobileCalendarOpen = ref(false)
+const mobileClipsMode = ref('timeline') // 'timeline' | 'list'
+const zoomLevel = ref(typeof window !== 'undefined' && window.innerWidth < 768 ? 4 : 1)
 const timelineContainer = ref(null)
+
+const handleViewportResize = () => {
+  if (typeof window === 'undefined') return
+  const nextLg = window.innerWidth >= 1024
+  isDesktopLg.value = nextLg
+  if (nextLg) {
+    mobileCalendarOpen.value = false
+  }
+}
+
+const handleGrabacionesKeydown = (e) => {
+  if (e.key === 'Escape' && mobileCalendarOpen.value) {
+    mobileCalendarOpen.value = false
+  }
+}
+
+const selectSourceTrack = (src) => {
+  if (!src?.firstClip) return
+  currentRecording.value = src.firstClip
+  if (!isDesktopLg.value) {
+    mobileCalendarOpen.value = false
+  }
+}
+
+const selectClipFromMobileList = (clip) => {
+  currentRecording.value = clip
+  nextTick(() => {
+    playerSectionEl.value?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
+  })
+}
 
 // Estado de detecciones IA (YOLO)
 const dayDetections = shallowRef([])
@@ -833,6 +1169,49 @@ const enrichDetections = (rawList) => {
 }
 
 const dayTrackList = computed(() => Object.values(dayTracks.value))
+
+const activeTrackKey = computed(() => {
+  if (currentRecording.value?._track?.key) return currentRecording.value._track.key
+  return dayTrackList.value[0]?.key || null
+})
+
+const clipDetectionCountsMap = computed(() => {
+  const counts = new Map()
+  const catFilter = selectedCategory.value
+  for (const d of dayDetections.value) {
+    if (catFilter !== 'all' && d.categoria !== catFilter) continue
+    if (d.grabacion_id != null) {
+      const gid = Number(d.grabacion_id)
+      counts.set(gid, (counts.get(gid) || 0) + 1)
+    }
+  }
+  return counts
+})
+
+const activeTrackClipsByHour = computed(() => {
+  const key = activeTrackKey.value
+  if (!key) return []
+  const track = dayTracks.value[key]
+  if (!track || !Array.isArray(track.recordings) || track.recordings.length === 0) return []
+
+  const groups = new Map()
+  for (const clip of track.recordings) {
+    const d = new Date(clip._ts)
+    const hh = String(d.getHours()).padStart(2, '0')
+    if (!groups.has(hh)) {
+      groups.set(hh, [])
+    }
+    groups.get(hh).push(clip)
+  }
+
+  return [...groups.entries()]
+    .sort(([a], [b]) => Number(a) - Number(b))
+    .map(([hourKey, clips]) => ({
+      hourKey,
+      hourRangeLabel: `${hourKey}:00 – ${hourKey}:59`,
+      clips,
+    }))
+})
 
 const hasAnyRecordings = computed(() => {
   return Boolean(latestDate.value) || dayTrackList.value.length > 0
@@ -1150,6 +1529,33 @@ const monthActiveDaysCount = computed(() => {
   return calendarDays.value.filter((d) => d.hasRecordings).length
 })
 
+const monthActiveDateStrings = computed(() => {
+  return calendarDays.value.filter((d) => d.hasRecordings).map((d) => d.dateStr)
+})
+
+const prevActiveDate = computed(() => {
+  if (!selectedDate.value) return null
+  const list = monthActiveDateStrings.value
+  const idx = list.indexOf(selectedDate.value)
+  if (idx > 0) return list[idx - 1]
+  // Si la fecha seleccionada no está en el mes actual del calendario, buscar el día anterior más cercano
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (list[i] < selectedDate.value) return list[i]
+  }
+  return null
+})
+
+const nextActiveDate = computed(() => {
+  if (!selectedDate.value) return null
+  const list = monthActiveDateStrings.value
+  const idx = list.indexOf(selectedDate.value)
+  if (idx >= 0 && idx < list.length - 1) return list[idx + 1]
+  for (let i = 0; i < list.length; i++) {
+    if (list[i] > selectedDate.value) return list[i]
+  }
+  return null
+})
+
 const selectedDaySummary = computed(() => {
   if (!selectedDate.value || dayTrackList.value.length === 0) return null
   let totalClips = 0
@@ -1260,6 +1666,9 @@ const selectDate = async (dateStr, syncCalendar = false, preferredRecordingId = 
   const reqSeq = ++activeDayRequestSeq
   selectedDate.value = dateStr
   activeDetectionId.value = null
+  if (!isDesktopLg.value) {
+    mobileCalendarOpen.value = false
+  }
 
   if (syncCalendar && dateStr) {
     syncCalendarToDate(dateStr)
@@ -1439,6 +1848,9 @@ watch(
 )
 
 onMounted(async () => {
+  window.addEventListener('resize', handleViewportResize)
+  window.addEventListener('keydown', handleGrabacionesKeydown)
+  handleViewportResize()
   try {
     const targetGrabId = Number(route.query.grabacionId)
     const seekSec = Math.max(0, Number(route.query.t) || 0)
@@ -1464,6 +1876,11 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', handleViewportResize)
+  window.removeEventListener('keydown', handleGrabacionesKeydown)
 })
 
 const deleteGrabacion = async (g) => {
